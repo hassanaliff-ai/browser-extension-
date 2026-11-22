@@ -46,20 +46,21 @@ policy version accompany explanations so tests and evidence can trace decisions.
 
 ## Snapshot provenance and refresh requirement
 
-`extension/vendor/public-suffix-data.js` contains the complete local tldextract
-snapshot of the PSL, including its original comments and MPL 2.0 notice.
+`extension/vendor/public-suffix-data.js` contains the current official repository
+snapshot, including its original comments and MPL 2.0 notice.
 
-- Upstream: https://publicsuffix.org/list/public_suffix_list.dat
+- Official distribution: https://publicsuffix.org/list/public_suffix_list.dat
+- Retrieved through the official repository: https://github.com/publicsuffix/list/blob/87a2c1b8de5886a133ff4da21b2aa6fec88d8739/public_suffix_list.dat
 - Specification: https://github.com/publicsuffix/list/wiki/Format
 - License: https://mozilla.org/MPL/2.0/
-- Snapshot version: 2025-04-07_15-51-09_UTC
-- Snapshot upstream commit: 5fc8d12c1624ddbc56a80e944aca151a8ee466a1
-- Original local file SHA-256: b69315c085d53972724b8f2df111ffc329b0c84fe0a47d62c8c91655cc774a38
+- Snapshot commit date: 21 November 2026; retrieved 22 November 2026
+- Upstream commit: 87a2c1b8de5886a133ff4da21b2aa6fec88d8739
+- Original downloaded file SHA-256: 00a0af2ed2379634523b9ca80de3469d1466893915c252a91264e248c92d69d8
 
-The current list could not be downloaded in this session. The bundled snapshot
-is old and this is a release limitation: refresh it from the official source,
-review the changes and rerun the boundary suite before promoting the candidate.
-There is no runtime list download, browsing disclosure or new permission.
+This replaces the initial 2025 development snapshot. Future snapshots must be
+reviewed and the boundary suite rerun. There is no runtime download, browsing
+disclosure or new permission. The list changes over time; a current snapshot
+still does not verify registration or ownership.
 
 ## Verification
 
@@ -88,3 +89,5 @@ list, innocent spelling similarities, compromised legitimate sites, DOM warning
 tampering, and unprocessed links beyond page work caps. The extension-owned
 console is the stronger surface for confirming results; a page badge is not a
 tamper-proof security indicator.
+
+The refreshed candidate also passed three signed-out real Chromium checks: actual MV3/console load, browser execution of the revised detector and PSL, and sign-in layout without page JavaScript errors. An isolated installer check verified archive copying and metadata preservation with mocked API health; it did not modify the personal installation. Local package version 0.8.62.1 overlays the downloaded 0.8.62 release.
