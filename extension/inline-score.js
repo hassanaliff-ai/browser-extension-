@@ -1,94 +1,53 @@
-// Local SecureScope indicators adapted from the standalone prototype.
-const PROTECTED_BRANDS = [
-  "google", "paypal", "microsoft", "apple", "amazon",
-  "facebook", "instagram", "netflix", "chase", "bankofamerica",
-];
-
-const SUSPICIOUS_TLDS = [
-  "zip", "mov", "tk", "ml", "ga", "cf", "gq", "top", "xyz", "work", "click", "link",
-];
-
-const KNOWN_URL_SHORTENERS = [
-  "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly",
-];
-
+// Explainable local heuristics. These do not establish malicious ownership.
+import {domainBoundary} from './domain-boundary.js';
+export const LOCAL_RULE_POLICY='securescope-local-2026-11-22.1';
+const PROTECTED_BRANDS=['google','paypal','microsoft','apple','amazon',
+  'facebook','instagram','netflix','chase','bankofamerica'];
+const WARNING_TLDS=new Set(['zip','mov','tk','ml','ga','cf','gq','top','xyz','work','click','link']);
+const SHORTENERS=new Set(['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly']);
+const unknown=reason=>({severity:'Unknown',reasons:[reason],reasonCodes:['unassessable_url'],policyVersion:LOCAL_RULE_POLICY});
 export function scoreUrlLocally(rawUrl) {
-  const reasons = [];
+  if(typeof rawUrl!=='string'||rawUrl.length>4096)return unknown('Could not parse URL');
   let url;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return { severity: "Unknown", reasons: ["Could not parse URL"] };
+  try {url=new URL(rawUrl);}catch{return unknown('Could not parse URL');}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return unknown('Public HTTP(S) address without credentials required');
+  const host=url.hostname.toLowerCase().replace(/\.$/,'');
+  const signals=[];
+  const add=(code,strength,reason)=>signals.push({code,strength,reason});
+  const ip=/^\d+\.\d+\.\d+\.\d+$/.test(host)||host.startsWith('[');
+  const boundary=ip?null:domainBoundary(host);
+  if(!ip&&!boundary)return unknown('Registered domain boundary unavailable');
+  if(ip)add('ip_literal','strong','Destination is a raw IP address, not a domain name; this alone does not prove a threat');
+  if(host.split('.').some(label=>label.startsWith('xn--')))
+    add('internationalized_domain','context','Internationalized domain (punycode); many are legitimate, verify the destination');
+  const tld=host.split('.').at(-1);
+  if(WARNING_TLDS.has(tld))add('listed_suffix','context',`Uses a TLD (.${tld}) included in the local warning rules; this alone does not prove a threat`);
+  if(SHORTENERS.has(host))add('url_shortener','context','Shortened link; final destination is not assessed locally');
+  if(boundary) {
+    const labels=host.split('.');
+    const embedded=PROTECTED_BRANDS.find(brand=>labels.some((label,index)=>
+      label===brand&&labels[index+1]==='com'&&index+2<labels.length));
+    if(embedded)add('embedded_brand','strong',`Hostname embeds "${embedded}.com" before another domain (possible impersonation)`);
+    const label=boundary.domainLabel;
+    // Very short brands need tighter limits to reduce innocent-name matches.
+    const similar=PROTECTED_BRANDS.find(brand=>{
+      const limit=brand.length<=5?1:2;
+      return label!==brand&&Math.abs(label.length-brand.length)<=limit&&levenshtein(label,brand)<=limit;
+    });
+    if(similar)add('brand_similarity','strong',`Registered-domain label closely resembles "${similar}" (possible typosquat)`);
   }
-
-  const host = url.hostname.toLowerCase();
-
-  if (isIpLiteral(host)) {
-    reasons.push("Destination is a raw IP address, not a domain name");
-  }
-
-  if (host.includes("xn--")) {
-    reasons.push("Internationalized domain (punycode) — verify it isn't a lookalike");
-  }
-
-  const tld = host.split(".").pop();
-  if (SUSPICIOUS_TLDS.includes(tld)) {
-    reasons.push(`Uses a TLD (.${tld}) included in the local warning rules`);
-  }
-
-  if (KNOWN_URL_SHORTENERS.includes(host)) {
-    reasons.push("Shortened link — real destination is hidden");
-  }
-
-  const mainLabel = host.replace(/^www\./, "").split(".")[0];
-  // A hostname such as paypal.com.evil.example belongs to evil.example,
-  // despite starting with the familiar paypal.com label sequence. Keep this
-  // as a separate signal so the exact-brand shortcut below cannot miss it.
-  const labels = host.split(".");
-  for (const brand of PROTECTED_BRANDS) {
-    if (labels.some((label, index) =>
-      label === brand && labels[index + 1] === "com" && index + 2 < labels.length)) {
-      reasons.push(`Hostname embeds "${brand}.com" before another domain (possible impersonation)`);
-      break;
-    }
-  }
-
-  for (const brand of PROTECTED_BRANDS) {
-    if (mainLabel === brand) continue;
-    const distance = levenshtein(mainLabel, brand);
-    if (distance > 0 && distance <= 2 && Math.abs(mainLabel.length - brand.length) <= 2) {
-      reasons.push(`Domain closely resembles "${brand}" (possible typosquat)`);
-      break;
-    }
-  }
-
-  const hasHighSignal = reasons.some(r =>
-    r.includes("raw IP") || r.includes("typosquat") || r.includes("embeds"));
-  let severity = "Low";
-  if (reasons.length >= 2) severity = "Critical";
-  else if (hasHighSignal) severity = "High";
-  else if (reasons.length === 1) severity = "Medium";
-
-  return { severity, reasons };
+  // Several contextual clues never escalate to High/Critical. Local checks
+  // do not produce Critical; backend evidence uses its separate scoring policy.
+  const severity=signals.some(s=>s.strength==='strong')?'High':signals.length?'Medium':'Low';
+  return {severity,reasons:signals.map(s=>s.reason),reasonCodes:signals.map(s=>s.code),
+    policyVersion:LOCAL_RULE_POLICY,...(boundary?{domainBoundary:boundary}:{})};
 }
-
-function isIpLiteral(host) {
-  const ipv4 = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
-  const ipv6 = /^\[[0-9a-fA-F:]+\]$/;
-  return ipv4.test(host) || ipv6.test(host);
-}
-
-function levenshtein(a, b) {
-  const m = a.length, n = b.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-    }
+function levenshtein(a,b) {
+  let previous=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++) {
+    const current=[i];
+    for(let j=1;j<=b.length;j++)current[j]=Math.min(current[j-1]+1,previous[j]+1,previous[j-1]+(a[i-1]===b[j-1]?0:1));
+    previous=current;
   }
-  return dp[m][n];
+  return previous[b.length];
 }
-

@@ -51,7 +51,10 @@ async function main(){
   const bytes=await fs.readFile(input),dataset=JSON.parse(bytes);
   const predictions=evaluate(dataset.cases);
   const componentHash=createHash('sha256');
-  for(const name of ['inline-checks.js','inline-score.js'])componentHash.update(await fs.readFile(new URL('../extension/'+name,import.meta.url)));
+  for(const name of ['inline-checks.js','inline-score.js','domain-boundary.js','vendor/public-suffix-data.js']) {
+    componentHash.update(name+'\0');
+    componentHash.update(await fs.readFile(new URL('../extension/'+name,import.meta.url)));
+  }
   const report={created_at:new Date().toISOString(),component:'ExtSecure origin-only inline rules',
     detector_sha256:componentHash.digest('hex'),dataset_sha256:createHash('sha256').update(bytes).digest('hex'),
     node_version:process.version,warning_threshold:['Medium','High','Critical'],
