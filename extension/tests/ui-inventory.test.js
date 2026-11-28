@@ -206,8 +206,8 @@ test('Already allowed inventory shows sync recovery instead of asking for permis
  assert.match(app.innerHTML,/Chrome inventory access is already allowed/);
  assert.match(app.innerHTML,/Sync Chrome extensions/);
  assert.doesNotMatch(app.innerHTML,/Device registration is complete. Allow Chrome inventory/);
- const original=chrome.permissions.request;chrome.permissions.request=()=>{throw new Error('Unexpected repeated permission prompt');};calls.length=0;
- try{await clickSync();assert(calls.some(call=>call.type==='SYNC_INVENTORY'));assert.match(toast.textContent,/5 installed extensions synced/);}
+ const original=chrome.permissions.request;let permissionChecks=0;chrome.permissions.request=()=>{permissionChecks++;return Promise.resolve(true);};calls.length=0;
+ try{await clickSync();assert.equal(permissionChecks,1);assert(calls.some(call=>call.type==='SYNC_INVENTORY'));assert.match(toast.textContent,/5 installed extensions synced/);}
  finally{chrome.permissions.request=original;}
 });
 
@@ -218,4 +218,36 @@ test('Revoked inventory access is visible even when historical inventory exists'
  assert.match(app.innerHTML,/Permission required/);
  assert.match(app.innerHTML,/Click Connect Chrome extensions, then allow the Chrome permission prompt/);
  assert.doesNotMatch(app.innerHTML,/Chrome inventory access is already allowed/);
+});
+
+test('A stale allowed flag never skips a newly denied Chrome permission',async()=>{
+ profile.inventory={linked:true,pending:false,blocked:false,management_permission:true};calls.length=0;
+ const original=chrome.permissions.request;chrome.permissions.request=async()=>false;
+ try{await clickSync();assert.equal(calls.some(c=>c.type==='SYNC_INVENTORY'),false);assert.match(toast.textContent,/device remains connected/);}
+ finally{chrome.permissions.request=original;}
+});
+
+test('Unavailable inventory APIs offer explicit restart without silently reloading or unpairing',async()=>{
+ profile.inventory={linked:true,pending:false,blocked:false,management_permission:true,management_api_available:false,last_sync:'2026-11-27T10:00:00Z'};
+ const previousReloads=reloads;calls.length=0;
+ const button={dataset:{action:'refresh'},setAttribute(){},removeAttribute(){},closest:()=>null};
+ await handlers.click({target:{closest:()=>button}});
+ assert.match(app.innerHTML,/Refresh Chrome inventory access/);assert.match(app.innerHTML,/data-action="restart-extension"/);
+ assert.match(app.innerHTML,/saved inventory are retained/);assert.doesNotMatch(app.innerHTML,/data-action="sync-inventory"/);
+ assert.equal(reloads,previousReloads);assert.equal(profile.inventory.linked,true);
+});
+
+test('A failed inventory sync refreshes worker capability state and exposes its recovery action',async()=>{
+ const original=chrome.runtime.sendMessage,permission=chrome.permissions.request;
+ profile.inventory={linked:true,pending:false,blocked:false,management_permission:true};calls.length=0;
+ chrome.permissions.request=async()=>true;
+ chrome.runtime.sendMessage=async message=>{
+  if(message.type==='SYNC_INVENTORY'){
+   profile.inventory.management_api_available=false;
+   return {ok:false,error:'Chrome inventory API is unavailable. Restart ExtSecure.'};
+  }
+  return original(message);
+ };
+ try{await clickSync();assert.match(app.innerHTML,/data-action="restart-extension"/);assert.match(toast.textContent,/inventory API is unavailable/);}
+ finally{chrome.runtime.sendMessage=original;chrome.permissions.request=permission;}
 });

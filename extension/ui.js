@@ -4,6 +4,7 @@ import {installFormValidation,clearFormValidation} from './form-validation.js';
 import {actionDisclosure,actionTone,deviceAccessChoices,handleActionPanelClick,dismissActionPanel,setActionPanelBusy} from './action-panels.js';
 import {inspectFilename} from './file-name-safety.js';
 import {decodeQrImage} from './qr-safety.js';
+import {requestInventoryPermission} from './inventory.js';
 import {databasePanel} from './database-panel.js';
 import {incidentSafetyPanel,incidentActionBody} from './incident-safety.js';
 import {scanEvidenceExport} from './evidence-export.js';
@@ -181,6 +182,8 @@ function deviceConnection(){
  const initialAccess=i.linked?'':deviceAccessChoices(can('inventory'))+notice(can('inventory')?'Trusted device allows ExtSecure activity. Blocked device records this device but denies scans and website access until an administrator allows it.':'Trusted device requests administrator approval. Blocked device records this device with access denied until an administrator allows it.');
 
  const connect=isExtension&&!i.blocked&&!i.pending?details(i.linked?'Refresh devices & extensions':'Add this device',form('device-connect',initialAccess+optional,i.linked?'Refresh devices & extensions':'Add this device')):'';
+
+ if(isExtension&&i.linked&&!i.blocked&&!i.pending&&i.management_permission===true&&i.management_api_available===false)return `<section class="panel stack"><h2>Refresh Chrome inventory access</h2>${notice('Chrome allowed inventory permission, but the inventory API has not loaded in this extension worker. Restart ExtSecure, reopen its console and sign in. Your connected device and saved inventory are retained.','warning')}${btn('Restart ExtSecure','restart-extension','primary')}${btn('Check again','refresh','small')}</section>`;
 
  if(isExtension&&i.linked&&!i.blocked&&!i.pending)return `<section class="panel stack"><div class="row between"><div><h2>Device & Chrome connection</h2><p class="meta" data-no-translate>${esc(i.device_name??'')}</p></div>${tag(i.management_permission===false?'Permission required':i.last_sync?'Inventory synced':'Inventory not synced')}</div>${i.management_permission!==true?notice('Click Connect Chrome extensions, then allow the Chrome permission prompt to include installed extensions. Your device is already registered.','warning'):!i.last_sync?notice('Chrome inventory access is already allowed. Click Sync Chrome extensions to upload this profile’s installed extensions.','warning'):''}<div>${btn(i.management_permission===true?'Sync Chrome extensions':'Connect Chrome extensions','sync-inventory','primary')}${btn('Apply pending extension controls','apply-extension-controls','small')}</div>${details('Connection details',`<div class="stack">${connect}<p class="meta">Only installed extension IDs, names, versions and control capabilities are synced.</p>${details('Existing device connection (advanced)',devicePairForm())}</div>`)}</section>`;
 
@@ -470,12 +473,14 @@ app.addEventListener('click',async event=>{
 
       // is independent of the permission prompt, including a declined prompt.
 
-      if(state.profile?.inventory?.management_permission!==true){
-        if(typeof chrome.permissions?.request!=='function')throw new Error('Chrome inventory permission is unavailable. Reload ExtSecure and reopen its console.');
-        if(!await chrome.permissions.request({permissions:['management']}))throw new Error('Chrome inventory permission was not granted. Your device remains connected. Click Connect Chrome extensions to try again.');
+      await requestInventoryPermission();
+      let result;
+      try{result=await send({type:'SYNC_INVENTORY'});}
+      catch(error){
+        try{state=await send({type:'STATE'});await renderView();}catch{/* Retain the original inventory failure. */}
+        throw error;
       }
-
-      const result=await send({type:'SYNC_INVENTORY'});state=await send({type:'STATE'});await renderView();toast(result.installed_count+' installed extensions synced: '+result.enabled_count+' enabled, '+(result.installed_count-result.enabled_count)+' disabled.');
+      state=await send({type:'STATE'});await renderView();toast(result.installed_count+' installed extensions synced: '+result.enabled_count+' enabled, '+(result.installed_count-result.enabled_count)+' disabled.');
 
     }
 

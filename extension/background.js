@@ -7,7 +7,7 @@ import {registrationReceipt} from './registration-flow.js';
 import {registerNavigationGate} from './access.js';
 import {containThreat,reconcileThreatHost,restoreThreatRules} from './threat-containment.js';
 import {normalizePreferences} from './locale.js';
-import {installedExtensions,platformName} from './inventory.js';
+import {inventoryManagement,readInstalledInventory,platformName} from './inventory.js';
 import {safeActiveTab} from './workspace-kit.js';
 import {INLINE_CHECK,inlineSender,checkInlineOrigins} from './inline-checks.js';
 
@@ -114,23 +114,23 @@ async function syncInventory(interactive=false,controlsOnly=false) {
   // Serialise snapshots so a slow older update cannot overwrite a newer one.
   const operation=syncQueue.catch(()=>{}).then(async()=>{
     const session=await loadSession();
-    if(!await chrome.permissions.contains({permissions:['management']}))throw new Error('Chrome inventory access is not enabled. Click Connect Chrome extensions and allow the Chrome prompt.');
+    const management=await inventoryManagement();
     registerInventoryEvents();
     const {deviceCredential}=await chrome.storage.local.get('deviceCredential');
     if(!deviceCredential?.token)throw new Error('Link this Chrome profile to a device in My account first.');
     if(!session.token){
       const batch=await deviceControlRequest(API_ORIGIN,deviceCredential.token,'/api/device/extension-controls?cursor=-1');
-      const results=await executeDeviceCommands(batch,{origin:API_ORIGIN,token:deviceCredential.token,management:chrome.management,selfId:chrome.runtime.id});
+      const results=await executeDeviceCommands(batch,{origin:API_ORIGIN,token:deviceCredential.token,management,selfId:chrome.runtime.id});
       if(controlsOnly&&!results.length)return {control_results:results};
-      const items=installedExtensions(await chrome.management.getAll());
+      const items=await readInstalledInventory(management);
       const snapshot=await deviceControlRequest(API_ORIGIN,deviceCredential.token,'/api/device/inventory','POST',{extensions:items});
       return {...snapshot,control_results:results};
     }
     await chrome.alarms.create('extension-controls',{periodInMinutes:1});
     const controls=await request('/api/inventory/extension-controls');
-    const results=await applyExtensionControls(controls,{management:chrome.management,selfId:chrome.runtime.id,interactive,receipt:(id,body)=>request('/api/inventory/extensions/'+id+'/receipt','POST',body)});
+    const results=await applyExtensionControls(controls,{management,selfId:chrome.runtime.id,interactive,receipt:(id,body)=>request('/api/inventory/extensions/'+id+'/receipt','POST',body)});
     if(controlsOnly&&!results.length)return {control_results:results};
-    const items=installedExtensions(await chrome.management.getAll());
+    const items=await readInstalledInventory(management);
     const snapshot=await request('/api/inventory/sync','POST',{extensions:items});
     return {...snapshot,control_results:results};
   });
@@ -140,7 +140,7 @@ async function syncInventory(interactive=false,controlsOnly=false) {
 async function autoSyncInventory(controlsOnly=false) {
   await storageReady;
   const {deviceCredential}=await chrome.storage.local.get('deviceCredential');
-  if(!deviceCredential?.token||!await chrome.permissions.contains({permissions:['management']}))return;
+  if(!deviceCredential?.token||typeof chrome.management?.getAll!=='function'||!await chrome.permissions.contains({permissions:['management']}))return;
   await chrome.storage.local.set({inventoryConnected:true});
   await chrome.alarms.create('inventory-sync',{periodInMinutes:1});
   const session=await loadSession();
@@ -326,6 +326,7 @@ export async function handleMessage(message,sender={}) {
     if(profile?.inventory){
       try{profile.inventory.management_permission=await chrome.permissions.contains({permissions:['management']});}
       catch{profile.inventory.management_permission=null;}
+      profile.inventory.management_api_available=typeof chrome.management?.getAll==='function';
     }
     return {profile:profile?await accountLogo(profile):undefined,registration_receipt:!profile&&receipt?.api_origin===API_ORIGIN?receipt:undefined, expires_at:session.expires_at, challenge:!!session.challenge_token, enrollment:!!session.enrollment_token,version:VERSION,capabilities:[...WORKER_CAPABILITIES]};
   }

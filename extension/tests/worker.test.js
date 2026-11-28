@@ -339,6 +339,59 @@ test('Chrome permission must be granted before extension metadata is read',async
  try{await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/Click Connect Chrome extensions/);assert.equal(reads,0);assert.equal(calls.some(c=>c.options),false);}
  finally{chrome.permissions.contains=contains;chrome.management.getAll=getAll;}
 });
+
+test('Missing management API fails before controls or inventory requests and preserves pairing',async()=>{
+ for(const signedIn of [true,false]){
+  reset();if(signedIn)signed();localStore.deviceCredential={token:'test-device-token',device_id:'device-test'};
+  const original=chrome.management;
+  try{
+   chrome.management={};
+   await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/Click Restart ExtSecure/);
+   assert.equal(calls.some(c=>c.url),false);assert.equal(localStore.deviceCredential.device_id,'device-test');
+  }finally{chrome.management=original;}
+ }
+});
+
+test('Undefined management namespace never becomes a raw getAll TypeError',async()=>{
+ reset();signed();localStore.deviceCredential={token:'test-device-token'};const original=chrome.management;
+ try{chrome.management=undefined;await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/inventory API is unavailable/);assert.equal(calls.some(c=>c.url),false);}
+ finally{chrome.management=original;}
+});
+
+test('Failed or malformed enumeration never uploads an empty replacement snapshot',async()=>{
+ const original=chrome.management.getAll;
+ try{
+  for(const read of [async()=>undefined,async()=>({}),async()=>{throw new Error('Chrome access revoked');}]){
+   reset();signed();localStore.deviceCredential={token:'test-device-token'};chrome.management.getAll=read;
+   await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/saved inventory has not been replaced/);
+   assert.equal(calls.some(c=>c.url?.endsWith('/inventory/sync')),false);
+   assert.equal(localStore.deviceCredential.token,'test-device-token');
+  }
+ }finally{chrome.management.getAll=original;}
+});
+
+test('Inventory can recover on the next request after Chrome restores its API',async()=>{
+ reset();signed();localStore.deviceCredential={token:'test-device-token'};const original=chrome.management.getAll;
+ try{
+  chrome.management.getAll=undefined;
+  await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/Restart ExtSecure/);
+  chrome.management.getAll=original;responder=()=>({installed_count:1,enabled_count:1});
+  assert.equal((await handleMessage({type:'SYNC_INVENTORY'})).installed_count,1);
+  assert.equal(calls.filter(c=>c.url?.endsWith('/inventory/sync')).length,1);
+ }finally{chrome.management.getAll=original;}
+});
+
+test('STATE distinguishes allowed permission from an unavailable worker API',async()=>{
+ reset();signed();responder=()=>({username:'test',inventory:{linked:true,last_sync:'2026-11-27T10:00:00Z'}});
+ const original=chrome.management.getAll;
+ try{
+  chrome.management.getAll=undefined;
+  const missing=await handleMessage({type:'STATE'});
+  assert.equal(missing.profile.inventory.management_permission,true);assert.equal(missing.profile.inventory.management_api_available,false);
+  chrome.management.getAll=original;
+  assert.equal((await handleMessage({type:'STATE'})).profile.inventory.management_api_available,true);
+ }finally{chrome.management.getAll=original;}
+});
 test('Inventory cannot sync from an unpaired browser',async()=>{
  reset();signed();await assert.rejects(handleMessage({type:'SYNC_INVENTORY'}),/Link this Chrome/);assert.equal(calls.some(c=>c.options),false);
 });

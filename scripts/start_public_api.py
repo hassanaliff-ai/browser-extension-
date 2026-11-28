@@ -44,15 +44,16 @@ def package(origin, *, fixed=False):
                 elif relative.as_posix()=='workspace-kit.js':data=data.replace(b'http://127.0.0.1:8765',origin.encode())
                 archive.writestr(relative.as_posix(),data)
             hosted=bool(re.fullmatch(r'https://[a-z0-9-]+\.onrender\.com',origin))
-            availability=('The API and PostgreSQL run on Render and Neon independently of the laptop. Free hosting can sleep; allow about a minute to wake and retry the connection check. Local Ollama and Windows report tasks are not hosted.' if hosted else 'The host laptop must stay on with its API and tunnel running.')
+            availability=('The API and PostgreSQL run on Render and Neon independently of the laptop. Free hosting can sleep; allow about a minute to wake and retry the connection check. Private scheduled reports are prepared in Render and Neon; GitHub sends only a trigger. Local Ollama remains separate.' if hosted else 'The host laptop must stay on with its API and tunnel running.')
             link_note = ('Use the same cloud address on every device; keep the hosting service and database active.' if hosted else
                          'This device has a fixed ts.net hostname while the host laptop, API, gateway and Tailscale remain running.'
                          if fixed else
                          'This URL is temporary and changes when the tunnel is recreated; obtain a rebuilt ZIP after a change.')
-            archive.writestr('INSTALL ON ANOTHER DEVICE.txt',f'''ExtSecure {'fixed' if fixed else 'temporary'} public API
+            archive.writestr('INSTALL ON ANOTHER DEVICE.txt',f'''ExtSecure {'cloud HTTPS' if hosted else 'fixed public' if fixed else 'temporary public'} API
     API: {origin}
     Extract the ZIP. Open chrome://extensions, enable Developer mode, click Load unpacked and choose this extracted folder. Register/sign in using your own account, complete its approval and authenticator verification, then Add this device and complete device approval. Click Connect Chrome extensions to include installed extensions. No custom certificate installation is needed.
     Updating an existing unpacked copy: replace files in the SAME existing folder, then click Reload on ExtSecure at chrome://extensions. Do not clear its browser data. In My account, click Connect Chrome extensions and allow the inventory permission once. Inventory includes enabled and disabled extensions in this Chrome profile, and refreshes on changes and every minute while Chrome is running. GitHub uploads do not automatically update unpacked extensions; Chrome Web Store distribution is needed for ordinary Chrome-managed automatic updates.
+    If Chrome inventory access is allowed but the inventory API is unavailable, use Restart ExtSecure, reopen the extension and sign in. The connected device and saved inventory are retained. A failed read never replaces the stored inventory with an empty snapshot. If the API remains unavailable after reloading, check that this is the actual Chrome extension and that Chrome or organization policy permits extension management.
     {availability} {link_note} Only approved accounts/devices can use protected features.
     ''')
         with zipfile.ZipFile(temporary) as check:

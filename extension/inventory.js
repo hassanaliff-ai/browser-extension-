@@ -20,3 +20,33 @@ export function installedExtensions(items) {
   if(result.length>500)throw new Error('Chrome returned an unsupported extension inventory.');
   return result;
 }
+
+// Run from the actual button click. Chrome resolves an already-granted request
+// without another prompt; cached server/UI state cannot prove browser consent.
+export async function requestInventoryPermission(api=globalThis.chrome) {
+  if(typeof api?.permissions?.request!=='function')
+    throw new Error('Chrome inventory permission is unavailable. Reload ExtSecure and reopen its console.');
+  if(!await api.permissions.request({permissions:['management']}))
+    throw new Error('Chrome inventory permission was not granted. Your device remains connected. Click Connect Chrome extensions to try again.');
+}
+
+export async function inventoryManagement(api=globalThis.chrome) {
+  if(typeof api?.permissions?.contains!=='function')
+    throw new Error('Chrome inventory permission cannot be checked. Reload ExtSecure and reopen its console.');
+  if(!await api.permissions.contains({permissions:['management']}))
+    throw new Error('Chrome inventory access is not enabled. Click Connect Chrome extensions and allow the Chrome prompt.');
+  if(typeof api.management?.getAll!=='function')
+    throw new Error('Chrome allowed inventory access but its inventory API is unavailable. Click Restart ExtSecure, then reopen the extension and sign in. Your device and saved inventory are retained.');
+  return api.management;
+}
+
+export async function readInstalledInventory(management) {
+  if(typeof management?.getAll!=='function')
+    throw new Error('Chrome inventory API is unavailable. Restart ExtSecure and reopen its console.');
+  let items;
+  try{items=await management.getAll();}
+  catch{throw new Error('Chrome could not read the installed extensions. Retry inventory sync after reloading ExtSecure. Your saved inventory has not been replaced.');}
+  if(!Array.isArray(items))
+    throw new Error('Chrome returned an invalid inventory response. Your saved inventory has not been replaced. Reload ExtSecure and retry.');
+  return installedExtensions(items);
+}
