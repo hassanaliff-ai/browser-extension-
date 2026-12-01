@@ -1,0 +1,92 @@
+--- /dev/null
++++ b/tests/risk-panel.test.js
+@@ -0,0 +1,36 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {riskPanel} from '../risk-panel.js';
++
++test('shows backend score and supplied contributions separately from provider counts',()=>{
++ const html=riskPanel({target_kind:'url',score:45,severity:'Medium',completeness:'complete',findings:[{title:'Suspicious URL',points:30},{title:'Newly registered domain',points:15}]});
++ assert.match(html,/45<span> \/ 100/);assert.match(html,/30 points/);assert.match(html,/15 points/);
++ assert.match(html,/Risk score based on reputation and domain-age evidence/);assert.doesNotMatch(html,/This is not a percentage chance/);
++});
++test('unknown and absent scores never become a zero or a full meter',()=>{
++ for(const score of [null,undefined,'0',NaN,-1,101]){
++  const html=riskPanel({score,severity:'Low'});assert.match(html,/valid backend score is unavailable/);assert.doesNotMatch(html,/<svg/);
++ }
++});
++test('explicit backend zero is preserved without a safety guarantee',()=>{
++ const html=riskPanel({score:0,severity:'Low',completeness:'complete'});
++ assert.match(html,/0<span> \/ 100/);assert.match(html,/Low does not guarantee safety/);
++});
++test('partial and unspecified evidence coverage stays visible',()=>{
++ for(const completeness of ['partial',undefined]){
++  const html=riskPanel({score:15,severity:'Low',completeness,unknown_codes:['malicious_url']});
++  assert.match(html,/Incomplete/);assert.match(html,/Unavailable checks: malicious_url/);
++ }
++});
++test('HTML and SVG payloads in server text are escaped',()=>{
++ const html=riskPanel({score:45,severity:'Medium',findings:[{title:'<img src=x onerror=alert(1)>',points:'90" onload="alert(1)'}],unknown_codes:['<script>attack()</script>']});
++ assert.doesNotMatch(html,/<img|<script|onload="/);assert.match(html,/&lt;img/);assert.match(html,/Points not provided/);
++});
++test('does not recalculate severity or invent points from known signal names',()=>{
++ const html=riskPanel({score:27,severity:'Medium',findings:[{code:'malicious_url'}]});
++ assert.match(html,/27<span>/);assert.match(html,/>Medium</);assert.match(html,/Points not provided/);assert.doesNotMatch(html,/80 points/);
++});
++test('unrecognised severity is treated as unavailable without interpolating it into CSS',()=>{
++ const html=riskPanel({score:50,severity:'"><script>bad()</script>'});
++ assert.match(html,/policy-unknown/);assert.doesNotMatch(html,/<script/);
++});
+--- /dev/null
++++ b/tests/severity-chart.test.js
+@@ -0,0 +1,36 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {countSeverities,filterScanRecords,severityChart} from '../severity-chart.js';
++
++test('counts scans without turning unrecognised or missing severity into Low',()=>{
++ assert.deepEqual(countSeverities([{severity:'High'},{severity:'Low'},{severity:'Unknown'},{},{severity:'unexpected'}]),{Low:1,Medium:0,High:1,Critical:0,Unknown:3});
++});
++test('chart includes all categories and percentages including Unknown',()=>{
++ const html=severityChart({Low:2,High:1,Unknown:1});assert.match(html,/4 recorded scans/);assert.match(html,/2 scans · 50.0%/);assert.match(html,/Unknown: 1 of 4/);assert.match(html,/not unique websites/);
++});
++test('no records is an explicit empty chart, invalid aggregates remain unavailable',()=>{
++ assert.match(severityChart({}),/No recorded scans/);
++ for(const counts of [null,{High:-1},{Low:'2'},{Medium:Infinity},{Low:Number.MAX_SAFE_INTEGER,High:1}]){
++  const html=severityChart(counts);assert.match(html,/counts are unavailable/);assert.doesNotMatch(html,/<svg/);
++ }
++});
++test('untrusted scope and heading cannot inject markup',()=>{
++ const html=severityChart({High:1},{scope:'<img onerror=alert(1)>',heading:'<script>bad()</script>'});assert.doesNotMatch(html,/<img|<script/);assert.match(html,/&lt;script/);
++});
++test('filters use returned records only and preserve their identity',()=>{
++ const now=Date.parse('2026-11-30T10:00:00Z');
++ const rows=[{id:'a',target_kind:'url',severity:'High',created_at:'2026-11-29T10:00:00Z',target_display:'alpha.example'},{id:'b',target_kind:'download',severity:'Low',created_at:'2026-11-01T10:00:00Z'},{id:'c',target_kind:'hash',severity:'Unknown',created_at:'2026-11-29T10:00:00Z'}];
++ assert.deepEqual(filterScanRecords(rows,{days:'7',kind:'url',severity:'High',query:'ALPHA'},now),[rows[0]]);
++ assert.deepEqual(filterScanRecords(rows,{kind:'download'},now),[rows[1],rows[2]]);
++ assert.deepEqual(filterScanRecords(rows,{severity:'Unknown'},now),[rows[2]]);
++ assert.equal(rows.length,3);
++});
++test('recent windows include cutoff but exclude invalid and future dates',()=>{
++ const now=Date.parse('2026-11-30T10:00:00Z');
++ const rows=[{created_at:'2026-11-23T10:00:00Z'},{created_at:'2026-11-23T09:59:59Z'},{created_at:'bad'},{created_at:'2026-12-01T00:00:00Z'}];
++ assert.deepEqual(filterScanRecords(rows,{days:'7'},now),[rows[0]]);
++ assert.equal(filterScanRecords(rows,{days:'all'},now).length,4);
++});
++test('repeated scans count as events, not unique destinations',()=>{
++ assert.equal(countSeverities([{severity:'Medium',target_display:'same.example'},{severity:'Medium',target_display:'same.example'}]).Medium,2);
++});
+--- a/tests/ui-popup.test.js
++++ b/tests/ui-popup.test.js
+@@ -49,7 +49,10 @@
+   await handlers.click({target:{closest:()=>({dataset:{action:'scan-active'},isConnected:true,setAttribute(){},removeAttribute(){},closest:()=>null})}});
+   const visible=app.innerHTML.split('<summary>Scan details</summary>')[0];
+   assert.match(visible,/Unknown is not a safe result/);assert.match(visible,/risk-unknown/);
+-  assert.match(app.innerHTML,/Synthetic malicious verdict/);assert.doesNotMatch(app.innerHTML,/80 points/);
++  const providerOnly=visible.split('<section class="policy-risk')[0];
++  assert.match(app.innerHTML,/Synthetic malicious verdict/);assert.doesNotMatch(providerOnly,/80 points/);
++  assert.match(visible,/Backend policy risk/);assert.match(visible,/80 points/);
++  assert.match(visible,/Risk score based on reputation and domain-age evidence/);
+   if(process.env.EXTSECURE_UI_QA_OUTPUT)await fs.writeFile(path.join(process.env.EXTSECURE_UI_QA_OUTPUT,'popup-threat.html'),app.innerHTML);
+  }finally{chrome.runtime.sendMessage=original;}
+ });
