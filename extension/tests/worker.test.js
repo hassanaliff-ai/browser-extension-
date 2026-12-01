@@ -661,3 +661,23 @@ test('Granting management access schedules automatic inventory upload for a link
  assert(calls.some(call=>call.url?.endsWith('/inventory/sync')));
  assert.equal(localStore.inventoryConnected,true);
 });
+
+test('Recovery submits anonymously, preserves device credentials and never stores the new password',async()=>{
+ reset();localStore.deviceCredential={token:'retained-device'};
+ store.session={token:'old-session',expires_at:new Date(Date.now()+60000).toISOString()};
+ responder=()=>({changed:true,sign_in_required:true});
+ await handleMessage({type:'RESET_PASSWORD',username:'existing-user',new_password:'private password 123',code:'123456'});
+ const call=calls.find(row=>row.url?.endsWith('/password/reset'));
+ assert.equal(call.options.headers.Authorization,undefined);
+ assert.equal(call.options.headers['X-ExtSecure-Device'],undefined);
+ assert.equal(JSON.parse(call.options.body).username,'existing-user');
+ assert.equal(store.session,undefined);assert.equal(localStore.deviceCredential.token,'retained-device');
+ assert.equal(JSON.stringify(localStore).includes('private password'),false);
+});
+test('Password controls cannot be called through generic API or untrusted content scripts',async()=>{
+ reset();
+ for(const path of ['/api/admin/password','/api/admin/password/reset'])await assert.rejects(handleMessage({type:'API',path,method:'POST'}),/dedicated/);
+ const sender={id:chrome.runtime.id,url:'https://example.com/',tab:{id:7},frameId:0};
+ const result=await new Promise(resolve=>listener({type:'RESET_PASSWORD',username:'existing-user',new_password:'private password 123',code:'123456'},sender,resolve));
+ assert.equal(result.ok,false);assert.equal(calls.some(row=>row.url),false);
+});

@@ -251,3 +251,17 @@ test('A failed inventory sync refreshes worker capability state and exposes its 
  try{await clickSync();assert.match(app.innerHTML,/data-action="restart-extension"/);assert.match(toast.textContent,/inventory API is unavailable/);}
  finally{chrome.runtime.sendMessage=original;chrome.permissions.request=permission;}
 });
+
+test('Device inventory hides scan counts and highest risk without removing sync or access controls',async()=>{
+ profile.inventory={linked:true,pending:false,blocked:false,management_permission:true,management_api_available:true};
+ const original=chrome.runtime.sendMessage;
+ chrome.runtime.sendMessage=async message=>message.path==='/api/devices'?{ok:true,data:[{id:'device-test',name:'Demo Chrome',registered:true,status:'offline',scan_count:9,highest_severity:'Critical',last_sync:null}]}:original(message);
+ try{
+  await handlers.change({target:{name:'device_filter',value:'all',hasAttribute:()=>false}});
+  await new Promise(resolve=>setImmediate(resolve));
+  await handlers.click({target:{closest:()=>({dataset:{view:'devices'}})}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(app.innerHTML,/Demo Chrome/);assert.match(app.innerHTML,/Last sync/);
+  assert.doesNotMatch(app.innerHTML,/>Highest risk<|>Scans</);
+ }finally{chrome.runtime.sendMessage=original;}
+});

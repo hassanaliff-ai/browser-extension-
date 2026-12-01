@@ -230,7 +230,7 @@ def browser_state(db, request):
 def enforce_device(db, request, *, role=None, route=None):
     # Authentication/recovery and inventory control remain available to avoid
     # locking administrators out of unblocking or enrolling their browser.
-    if route in {'/api/admin/me', '/api/admin/logout', '/api/inventory/self', '/api/inventory/pair', '/api/inventory/connect'}:
+    if route in {'/api/admin/me', '/api/admin/logout', '/api/admin/password', '/api/inventory/self', '/api/inventory/pair', '/api/inventory/connect'}:
         return None
     if role in {'head_administrator', 'administrator'} and route in {
         '/api/database/status', '/api/devices', '/api/extensions', '/api/inventory/devices',

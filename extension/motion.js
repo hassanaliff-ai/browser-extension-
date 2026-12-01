@@ -55,3 +55,19 @@ export function animateSection(element,{from='',to='',order=[],kind='section'}={
  Promise.resolve(animation.finished).then(cleanup,cleanup);
  return true;
 }
+
+// Short, one-shot entrances. Evidence is already visible and never counted up.
+export function animateDashboard(root){
+ if(!root||!motionEnabled())return 0;
+ const elements=[...(root.querySelectorAll?.('.metric, .grid2 > .panel, .workflow-action')??[])].slice(0,12);
+ let count=0;
+ for(const [index,element] of elements.entries()){
+  if(typeof element.animate!=='function')continue;
+  moving.get(element)?.cancel?.();
+  const animation=element.animate([{opacity:.92,transform:'translate3d(0,12px,0)'},{opacity:1,transform:'none'}],{duration:320,delay:Math.min(index*35,175),easing:'cubic-bezier(.16,1,.3,1)',fill:'none'});
+  moving.set(element,animation);count++;
+  const cleanup=()=>{if(moving.get(element)===animation)moving.delete(element);};
+  Promise.resolve(animation.finished).then(cleanup,cleanup);
+ }
+ return count;
+}

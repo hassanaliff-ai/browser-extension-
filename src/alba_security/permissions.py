@@ -101,7 +101,7 @@ def allowed(role, method, route):
             return True
         if method == 'POST' and route in ACCESS_REVIEWS:
             return role in {'head_administrator', 'administrator', 'manager'}
-    if (method, route) in {('GET', '/api/admin/me'), ('POST', '/api/admin/logout')}:
+    if (method, route) in {('GET', '/api/admin/me'), ('POST', '/api/admin/logout'), ('POST', '/api/admin/password')}:
         return role in ROLE_LABELS
     if (method, route) in OWNER_ROUTES:
         return role == 'head_administrator'

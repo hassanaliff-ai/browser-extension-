@@ -1,7 +1,7 @@
 {
   "name": "extsecure-extension",
   "private": true,
-  "version": "0.8.65",
+  "version": "0.8.66",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",

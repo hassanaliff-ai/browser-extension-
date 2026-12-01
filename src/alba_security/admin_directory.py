@@ -34,7 +34,10 @@ class AdminDirectory:
 
     def begin_login(self, db: Session, username: str, password: str):
         # Unknown names still incur password verification through the primary account.
-        return (self.account(db, username) or self.primary).begin_login(db, username, password)
+        account = self.account(db, username) or self.primary
+        account._state(db)
+        account = self.account(db, username) or self.primary
+        return account.begin_login(db, username, password)
 
     def cipher(self):
         from cryptography.fernet import Fernet
@@ -55,14 +58,25 @@ class AdminDirectory:
         return account
 
     def account(self, db, username):
+        from alba_security.password_change import AccountPassword
+        credential = db.get(AccountPassword, username, populate_existing=True) if username else None
         if username == self.primary.username:
-            return self.primary
+            if credential is None: return self.primary
+            account = self.build_account(username, credential.password_hash, self.primary.totp.secret)
+            account.state_id = self.primary.state_id
+            account.allow_legacy = self.primary.allow_legacy
+            return account
         from alba_security.registration import RegisteredAdmin
         from cryptography.fernet import InvalidToken
         row = db.get(RegisteredAdmin, username)
         if row is None or self.role(db, username) is None: return None
         try: secret = self.cipher().decrypt(row.totp_encrypted.encode()).decode()
         except InvalidToken: raise AuthenticationError('Account configuration is unavailable') from None
+        if credential:
+            account = self.build_account(username, credential.password_hash, secret)
+            if username in self.accounts:
+                account.state_id = self.accounts[username].state_id
+            return account
         return self.accounts.get(username) or self.build_account(row.username, row.password_hash, secret)
 
     def all_accounts(self, db):

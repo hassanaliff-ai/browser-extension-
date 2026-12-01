@@ -45,3 +45,14 @@ test('Theme switches animate the existing page without replacing its contents',a
   f.motion.applyMotion(false);assert.equal(f.runs[0].cancelled,true);
  }finally{f.restore();}
 });
+
+test('Dashboard cards enter once, retain true values and stop when animations are disabled',async()=>{
+ const f=await setup();try{
+  const root={querySelectorAll:()=>[f.element]};
+  assert.equal(f.motion.animateDashboard(root),1);
+  assert.equal(f.runs[0].frames[0].opacity,.92);assert.equal(f.runs[0].options.duration,320);
+  assert.equal(f.runs[0].options.fill,'none');
+  f.motion.applyMotion(false);assert.equal(f.runs[0].cancelled,true);
+  assert.equal(f.motion.animateDashboard(root),0);
+ }finally{f.restore();}
+});

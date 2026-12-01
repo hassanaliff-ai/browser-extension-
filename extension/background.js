@@ -15,7 +15,7 @@ const storageReady = Promise.all([
   chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}),
   chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})
 ]);
-const AUTH_PUBLIC = new Set(['/api/admin/login','/api/admin/verify','/api/admin/register','/api/admin/register/verify','/api/admin/register/cancel','/api/admin/register/qr']);
+const AUTH_PUBLIC = new Set(['/api/admin/password/reset','/api/admin/login','/api/admin/verify','/api/admin/register','/api/admin/register/verify','/api/admin/register/cancel','/api/admin/register/qr']);
 const futureExpiry = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now();
 function failure(message,status) { return Object.assign(new Error(message),{status}); }
 async function invalidateSession(preserveBlocked=false) {
@@ -379,6 +379,22 @@ export async function handleMessage(message,sender={}) {
     finally { await invalidateSession(); }
     return {};
   }
+  if (message.type === 'RESET_PASSWORD') {
+    const result=await request('/api/admin/password/reset','POST',{
+      username:message.username,new_password:message.new_password,totp_code:message.code
+    });
+    if(result?.changed!==true||result.sign_in_required!==true)throw new Error('Password update was not confirmed. Check the API version before retrying.');
+    await invalidateSession(true);
+    return result;
+  }
+  if (message.type === 'CHANGE_PASSWORD') {
+    const result=await request('/api/admin/password','POST',{
+      current_password:message.current_password,new_password:message.new_password,totp_code:message.code
+    });
+    if(result?.changed!==true||result.sign_in_required!==true)throw new Error('Password update was not confirmed. Check the API version before retrying.');
+    await invalidateSession(true);
+    return result;
+  }
   if (message.type === 'LOGOUT') {
     let revoked = false;
     try { await request('/api/admin/logout','POST'); revoked = true; }
@@ -387,7 +403,7 @@ export async function handleMessage(message,sender={}) {
   }
   if (message.type === 'API') {
     if(/\/inventory\/extensions\/[^/]+\/receipt$/.test(message.path))throw new Error('Use the dedicated extension control action.');
-    if (AUTH_PUBLIC.has(message.path) || message.path === '/api/admin/logout') throw new Error('Use the dedicated sign-in action.');
+    if (AUTH_PUBLIC.has(message.path) || ['/api/admin/logout','/api/admin/password'].includes(message.path)) throw new Error('Use the dedicated sign-in action.');
     if(['/api/inventory/connect','/api/inventory/pair','/api/inventory/sync'].includes(message.path))throw new Error('Use the dedicated Chrome inventory action.');
     const data = await request(message.path,message.method ?? 'GET',message.body);
     if (message.path === '/api/admin/downloads/scan') {

@@ -29,6 +29,7 @@ from sqlalchemy.pool import StaticPool
 from alba_security.admin_auth import AdminAuth, AdminLoginChallenge, AuthenticationError, AuthenticationLocked, _digest
 from alba_security.admin_directory import AdminDirectory
 from alba_security.registration import install_registration
+from alba_security.password_change import install_password_change
 from alba_security.user_feedback import install_user_feedback
 from alba_security.user_suggestions import install_user_suggestions
 from alba_security.intelligence import install_intelligence
@@ -373,6 +374,7 @@ def create_app(
 
     install_governance(app, session_scope, require_actor, admin_auth)
     install_registration(app, session_scope, require_actor, admin_auth, require_sign_in_capacity)
+    install_password_change(app, session_scope, require_actor, admin_auth, require_sign_in_capacity)
     install_website_access(app, session_scope, require_actor, admin_auth)
     install_threat_blocks(app, session_scope, require_actor)
     from alba_security.ai_jobs import install_ai_jobs
