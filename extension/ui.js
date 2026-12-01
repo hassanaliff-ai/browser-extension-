@@ -1,3 +1,5 @@
+import {severityChart,countSeverities,filterScanRecords} from './severity-chart.js';
+import {riskPanel} from './risk-panel.js';
 import {providerPanel,providerSummary,incidentRulesPanel} from './provider-panel.js';
 import {domainAgeText} from './domain-age.js';
 import {installFormValidation,clearFormValidation} from './form-validation.js';
@@ -284,13 +286,12 @@ function chart(rows=[]){
 
 }
 
-function severityRows(counts={}){const max=Math.max(1,...Object.values(counts).filter(Number.isFinite));return SEVERITIES.map(label=>`<div class="severity-row">${tag(label)}<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="bar-meter" width="${100*(counts[label]??0)/max}" height="6" fill="${label==='High'||label==='Critical'?'#b85964':label==='Medium'?'#ae6b50':label==='Unknown'?'#788e9f':'#4f9476'}"/></svg><strong>${number(counts[label]??0)}</strong></div>`).join('');}
 
 async function overview(){
 
   const d=await api('overview'); pageData=d;
 
-  return `${d.pending_alerts?`<div class="attention-strip"><span>Alerts need your review.</span>${btn('Review alerts','go-alerts','small')}</div>`:''}${metrics([['Total scans',d.total_scans,'Lifetime recorded checks','shield'],['High / Critical',d.high_risk,'Confirmed high-severity results','alert'],['Awaiting review',d.pending_alerts,'Open and acknowledged alerts','case'],['Devices seen',d.devices,`${number(d.extensions)} extension identities`,'device']])}${workflowActions()}<div class="grid2"><section class="panel"><div class="section-head"><h2>Activity over 14 days</h2><span class="meta">UTC · Recorded scans</span></div>${chart(d.daily_activity)}</section><section class="panel"><div class="section-head"><h2>Risk distribution</h2><span class="meta">All time</span></div>${severityRows(d.severity_counts)}</section></div><section class="panel"><div class="section-head"><h2>Recent security events</h2>${btn('View all','go-events','small ghost')}</div>${activity(d.recent_events)}</section><p class="overview-note">${d.total_scans?'The score reflects confirmed rules and available evidence. Low does not guarantee safety.':'There are no scans yet. Start with a page or downloaded file; its evidence will appear here.'}</p>`;
+  return `${d.pending_alerts?`<div class="attention-strip"><span>Alerts need your review.</span>${btn('Review alerts','go-alerts','small')}</div>`:''}${metrics([['Total scans',d.total_scans,'Lifetime recorded checks','shield'],['High / Critical',d.high_risk,'Confirmed high-severity results','alert'],['Awaiting review',d.pending_alerts,'Open and acknowledged alerts','case'],['Devices seen',d.devices,`${number(d.extensions)} extension identities`,'device']])}${workflowActions()}<div class="grid2"><section class="panel"><div class="section-head"><h2>Activity over 14 days</h2><span class="meta">UTC · Recorded scans</span></div>${chart(d.daily_activity)}</section><section class="panel">${severityChart(d.severity_counts,{scope:'All time · Scans available to your account'})}</section></div><section class="panel"><div class="section-head"><h2>Recent security events</h2>${btn('View all','go-events','small ghost')}</div>${activity(d.recent_events)}</section><p class="overview-note">${d.total_scans?'The score reflects confirmed rules and available evidence. Low does not guarantee safety.':'There are no scans yet. Start with a page or downloaded file; its evidence will appear here.'}</p>`;
 
 }
 
@@ -301,7 +302,7 @@ function resultCard(result,compact=false){
   const age=domainAgeText(result);
   const findings=result.findings?.length?`<h3>Recorded findings</h3><ul class="result-list">${result.findings.map(row=>`<li><strong data-no-translate>${esc(row.title)}</strong><br>${evidence(row.detail)}</li>`).join('')}</ul>`:'';
   const context=`<div class="stack">${age?`<p class="meta" data-no-translate>${esc(age)}</p>`:''}${findings}${result.unknown_codes?.length?notice('Unavailable checks: '+result.unknown_codes.join(', '),'warning'):''}<p class="meta">Reference <bdi data-no-translate>${esc(result.id??'')}</bdi></p>${btn('Download scan evidence','download-scan','small')}</div>`;
-  return `${filenameWarning(result.local_filename_signal)}<section class="panel results stack ${compact?'compact-result ':''}risk-${summary.tone}" aria-label="VirusTotal result"><div class="result-heading"><h2>VirusTotal result</h2><span class="tag ${summary.tone}" aria-label="VirusTotal classification">${esc(summary.label)}</span></div><p class="meta">Classification reflects the malicious and suspicious counts in this VirusTotal report.</p><p class="code" data-no-translate>${esc(result.checked_url??result.target_display)}</p>${providerPanel(result,compact)}${notice(summary.message,summary.tone==='low'?'':'warning')}${result.containment?.active?notice('This threat is blocked. An administrator must review its incident before release.','warning'):''}${result.protection?.warning?notice(result.protection.warning,'warning'):''}${feedback?.warning?`<div class="notice warning">${esc(feedback.message)}${feedback.retry?`<p class="meta">Retry after <bdi>${number(feedback.retry)}</bdi> seconds.</p>`:''}${feedback.cached?'<p class="meta">Cached reputation result</p>':''}</div>`:''}${result.override_id?notice('An administrator exception applies. Original evidence remains recorded.','warning'):''}${details('Scan details',context)}${feedbackForm}</section>${compact?btn('Open evidence workspace','open-history','ghost full result-workspace'):explanationForm(result)}`;
+  return `${filenameWarning(result.local_filename_signal)}<section class="panel results stack ${compact?'compact-result ':''}risk-${summary.tone}" aria-label="VirusTotal result"><div class="result-heading"><h2>VirusTotal result</h2><span class="tag ${summary.tone}" aria-label="VirusTotal classification">${esc(summary.label)}</span></div><p class="meta">Classification reflects the malicious and suspicious counts in this VirusTotal report.</p><p class="code" data-no-translate>${esc(result.checked_url??result.target_display)}</p>${providerPanel(result,compact)}${riskPanel(result)}${notice(summary.message,summary.tone==='low'?'':'warning')}${result.containment?.active?notice('This threat is blocked. An administrator must review its incident before release.','warning'):''}${result.protection?.warning?notice(result.protection.warning,'warning'):''}${feedback?.warning?`<div class="notice warning">${esc(feedback.message)}${feedback.retry?`<p class="meta">Retry after <bdi>${number(feedback.retry)}</bdi> seconds.</p>`:''}${feedback.cached?'<p class="meta">Cached reputation result</p>':''}</div>`:''}${result.override_id?notice('An administrator exception applies. Original evidence remains recorded.','warning'):''}${details('Scan details',context)}${feedbackForm}</section>${compact?btn('Open evidence workspace','open-history','ghost full result-workspace'):explanationForm(result)}`;
 }
 
 function filenameWarning(signal){return signal?.warning?notice(signal.message+' Filename: '+signal.name,'warning'):'';}
@@ -322,7 +323,24 @@ function selectRows(label,rows,current){return select(label,'selected',rows.map(
 
 async function alerts(){const rows=await api('alerts');pageData={rows};const row=rows.find(r=>r.id===selected)??rows[0];selected=row?.id??'';return `<section class="panel">${table(rows,[['Threat','message'],['Risk',r=>tag(r.severity)],['Status',r=>tag(r.status)],['Detected',r=>esc(date(r.created_at))]])}</section>${row?`<section class="panel stack"><h2>Review an alert</h2>${selectRows('Alert',rows,selected)}${notice('Delivery outcomes are recorded under Security events. Changing status does not resend notifications.')}${row.status==='suppressed'?notice('This alert is suppressed by an administrator exception. Review the exception before running a new check.','warning'):can('alerts')?form('alert-status',select('New status','status',['open','acknowledged','resolved'],row.status)+reason(),'Record alert decision'):notice('Your role has view-only access.')}</section>`:''}`;}
 
-async function scanHistory(personal=false){const path=personal?'my/scans':'scans';const content=await listPage(path,scanColumns);pageData.personal=personal;return content;}
+async function scanHistory(personal=false){
+ const path=personal?'my/scans':'scans',content=await listPage(path,scanColumns);
+ pageData.personal=personal;pageData.chartSource=pageData.rows;pageData.chartAnchor=Date.now();
+ pageData.chartScope=personal?'Your returned scan records':'Returned scan records authorised for your role';
+ const filters=`<div class="severity-chart-filters">${select('Time window','chart_days',[['all','All returned records'],['7','Last 7 days'],['30','Last 30 days']])}${select('Check type','chart_kind',[['all','All check types'],['url','Websites'],['download','File hashes'],['ip','IP addresses'],['extension','Extensions']])}${select('Severity','chart_severity',[['all','All severities'],...['Low','Medium','High','Critical','Unknown'].map(level=>[level,level])])}</div>`;
+ return `<section class="panel">${filters}<div id="scan-severity-chart" aria-live="polite">${severityChart(countSeverities(pageData.rows),{scope:pageData.chartScope})}</div><p class="meta">Chart filters and search apply to the records returned in this view. This may be a subset of your full history. Time windows use recorded timestamps.</p></section>`+content;
+}
+
+function updateScanCharts(){
+ const query=app.querySelector('#filter')?.value??'';
+ const rows=filterScanRecords(pageData.chartSource,{days:app.querySelector('[name="chart_days"]')?.value,kind:app.querySelector('[name="chart_kind"]')?.value,severity:app.querySelector('[name="chart_severity"]')?.value,query},pageData.chartAnchor);
+ const chartTarget=app.querySelector('#scan-severity-chart'),records=app.querySelector('#records-table'),count=app.querySelector('#filter-count'),empty=app.querySelector('#filter-empty');
+ if(chartTarget)chartTarget.innerHTML=severityChart(countSeverities(rows),{scope:pageData.chartScope+' · Current filters and search'});
+ if(records)records.innerHTML=table(rows,scanColumns);
+ if(count)count.textContent=rows.length+' / '+pageData.chartSource.length+' returned scans match';
+ if(empty)empty.hidden=rows.length>0;
+}
+
 
 async function risks(){const d=await api('risk-policy');pageData=d;return `<div class="grid-even"><section class="panel stack"><h2>Severity levels</h2>${table(d.severity_bands,[['Risk',r=>tag(r.severity)],['Minimum','min_score'],['Maximum','max_score']])}${notice('Unknown means that no check could be assessed. It is separate from Low risk.','warning')}</section><section class="panel stack"><h2>How the score works</h2><p>Only confirmed signals contribute points. The backend caps the score at 100 and preserves missing checks in assessment completeness.</p><p class="meta">Policy ${esc(d.version)}</p></section></div><section class="panel"><h2>Points per confirmed signal</h2>${table(d.signals,[['Signal','title'],['Points','points'],['Explanation','description']])}</section>`;}
 
@@ -648,6 +666,8 @@ app.addEventListener('submit',async event=>{
 app.addEventListener('toggle',event=>{if(event.target.classList.contains('monthly-workspace'))monthlyOpen=event.target.open;},true);
 
 app.addEventListener('change',event=>{
+ if(['chart_days','chart_kind','chart_severity'].includes(event.target.name)&&pageData.chartSource&&['history','myhistory'].includes(view)){updateScanCharts();return;}
+
  if(event.target.name==='animations'){
   const control=event.target,previous=getPreferences(),next={...previous,animations:control.checked};
   setPreferences(next);control.disabled=true;
@@ -670,7 +690,7 @@ app.addEventListener('change',event=>{
  }
  if(event.target.hasAttribute('data-account-request'))updateAccountReview(event.target.form,state.profile,pageData.requests??[]);if(event.target.name==='request_id')resetDestinationReview(event.target.form);if(event.target.name==='decision'&&event.target.form?.dataset.form==='access-review')updateAccessDecision(event.target.form);if(event.target.name==='device_filter'){if(busy||loading)return;deviceFilter=event.target.value;renderView();return;}changePeriodInput(event);if((busy||loading)&&(event.target.hasAttribute('data-select-record')||event.target.id==='report-period')){event.target.value=event.target.id==='report-period'?period:selected;toast(translate('Wait for the current action to finish.'),true);return;}if(event.target.hasAttribute('data-select-record')){selected=event.target.value;renderView();}if(event.target.id==='report-period'){try{reportPeriod(event.target.value);period=event.target.value;renderView();}catch(error){toast(error.message,true);event.target.value=period;}}});
 
-app.addEventListener('input',event=>{clearFormValidation(event.target);if(event.target.id==='nav-filter')filterConsoleNavigation(app.querySelector('#console-nav'),event.target.value,translate);if(event.target.id==='filter'){const result=filterRecords(document.querySelector('#records-table'),event.target.value),count=document.querySelector('#filter-count'),empty=document.querySelector('#filter-empty');if(count)count.textContent=number(result.visible)+' / '+number(result.total)+' '+translate('matching records');if(empty)empty.hidden=result.visible>0;}if(event.target.name==='target'||event.target.name==='includePath'){const f=event.target.closest('form'),label=f?.querySelector('#clean-target');if(label)try{label.textContent='Will check: '+privateTarget(f.elements.target.value,f.elements.includePath.checked);}catch{label.textContent='';}}});
+app.addEventListener('input',event=>{clearFormValidation(event.target);if(event.target.id==='nav-filter')filterConsoleNavigation(app.querySelector('#console-nav'),event.target.value,translate);if(event.target.id==='filter'&&pageData.chartSource&&['history','myhistory'].includes(view)){updateScanCharts();return;}if(event.target.id==='filter'){const result=filterRecords(document.querySelector('#records-table'),event.target.value),count=document.querySelector('#filter-count'),empty=document.querySelector('#filter-empty');if(count)count.textContent=number(result.visible)+' / '+number(result.total)+' '+translate('matching records');if(empty)empty.hidden=result.visible>0;}if(event.target.name==='target'||event.target.name==='includePath'){const f=event.target.closest('form'),label=f?.querySelector('#clean-target');if(label)try{label.textContent='Will check: '+privateTarget(f.elements.target.value,f.elements.includePath.checked);}catch{label.textContent='';}}});
 
 function download(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 

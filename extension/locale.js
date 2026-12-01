@@ -385,6 +385,31 @@ Object.assign(AR,{
  'Administrators generate reports. Managers can review saved reports.':'ينشئ المسؤولون التقارير. يمكن للمديرين مراجعة التقارير المحفوظة.',
  'AI-assisted draft · Review before sharing with administrators.':'مسودة بمساعدة الذكاء الاصطناعي · راجعها قبل مشاركتها مع المسؤولين.',
 });
+Object.assign(AR,{
+ 'Severity distribution':'توزيع مستويات الخطورة',
+ 'Time window':'الفترة الزمنية',
+ 'All returned records':'جميع السجلات المعروضة',
+ 'Last 7 days':'آخر 7 أيام',
+ 'Last 30 days':'آخر 30 يومًا',
+ 'Check type':'نوع الفحص',
+ 'All check types':'جميع أنواع الفحص',
+ 'File hashes':'بصمات الملفات',
+ 'IP addresses':'عناوين IP',
+ 'All severities':'جميع مستويات الخطورة',
+ 'Backend policy risk':'الخطورة وفق سياسة الخادم',
+ 'Backend risk assessment':'تقييم الخطورة من الخادم',
+ 'Evidence status:':'حالة الأدلة:',
+ 'Complete for the recorded checks.':'مكتمل للفحوص المسجلة.',
+ 'Incomplete — some checks are unavailable or coverage is not provided.':'غير مكتمل؛ بعض الفحوص غير متاحة أو لم تحدد تغطيتها.',
+ 'A valid backend score is unavailable. Unknown does not mean safe.':'درجة الخادم غير متاحة. النتيجة غير المعروفة لا تعني الأمان.',
+ 'Recorded score contributions':'مساهمات النتائج المسجلة في الدرجة',
+ 'Points not provided':'النقاط غير متاحة',
+ 'Risk score based on reputation and domain-age evidence.':'درجة خطورة تستند إلى أدلة السمعة وعمر النطاق.',
+ 'Risk score based on recorded security evidence.':'درجة خطورة تستند إلى الأدلة الأمنية المسجلة.',
+ 'No recorded scans match this view.':'لا توجد فحوص مسجلة مطابقة لهذا العرض.',
+ 'Severity counts are unavailable. Missing data is not a zero count.':'أعداد مستويات الخطورة غير متاحة. البيانات الناقصة لا تعني أن العدد صفر.',
+ 'Chart filters and search apply to the records returned in this view. This may be a subset of your full history. Time windows use recorded timestamps.':'تطبق الفلاتر والبحث على السجلات المعروضة فقط، وقد تكون جزءًا من السجل الكامل. تعتمد الفترات على أوقات الفحوص المسجلة.',
+});
 export function localize(root=document.body){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(walker.nextNode()){

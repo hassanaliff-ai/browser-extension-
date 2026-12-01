@@ -49,7 +49,10 @@ test('Compact popup never invents provider detections from internal risk finding
   await handlers.click({target:{closest:()=>({dataset:{action:'scan-active'},isConnected:true,setAttribute(){},removeAttribute(){},closest:()=>null})}});
   const visible=app.innerHTML.split('<summary>Scan details</summary>')[0];
   assert.match(visible,/Unknown is not a safe result/);assert.match(visible,/risk-unknown/);
-  assert.match(app.innerHTML,/Synthetic malicious verdict/);assert.doesNotMatch(app.innerHTML,/80 points/);
+  const providerOnly=visible.split('<section class="policy-risk')[0];
+  assert.match(app.innerHTML,/Synthetic malicious verdict/);assert.doesNotMatch(providerOnly,/80 points/);
+  assert.match(visible,/Backend policy risk/);assert.match(visible,/80 points/);
+  assert.match(visible,/Risk score based on reputation and domain-age evidence/);
   if(process.env.EXTSECURE_UI_QA_OUTPUT)await fs.writeFile(path.join(process.env.EXTSECURE_UI_QA_OUTPUT,'popup-threat.html'),app.innerHTML);
  }finally{chrome.runtime.sendMessage=original;}
 });
