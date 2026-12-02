@@ -5,8 +5,9 @@ import argparse, json, os, sys
 for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(name, '1')
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
-from setup_postgresql import ROOT, stored_urls, admin_connection
+from sqlalchemy.engine import make_url
+from dotenv import dotenv_values
+from setup_postgresql import ROOT, stored_urls, admin_connection, secure_transform
 from alba_security.dbops.common import atomic_json, private_path
 from alba_security.dbops.backup import create_backup, verify_restore
 from alba_security.dbops.migrations import apply_migrations
@@ -25,8 +26,42 @@ def paths():
 
 
 
+def cloud_url(value):
+    url = make_url(value)
+    if (url.get_backend_name() != 'postgresql' or not url.host
+            or not url.host.endswith('.neon.tech') or not url.password
+            or not url.username or not url.database):
+        raise ValueError('A complete Neon PostgreSQL connection is required')
+    if url.query.get('sslmode', 'require') not in {'require', 'verify-ca', 'verify-full'}:
+        raise ValueError('Cloud database operations require TLS')
+    return url.set(drivername='postgresql+psycopg', host=url.host.replace('-pooler.', '.')).update_query_dict(
+        {'sslmode': url.query.get('sslmode', 'require'), 'connect_timeout': '20'})
+
+
+def operation_connections(database='current', root=ROOT):
+    """Resolve explicit operator credentials without falling back to a stale database."""
+    config = Path(root) / '.private/cloud-database-operations.json'
+    if database == 'current' and config.exists():
+        data = json.loads(config.read_text(encoding='utf-8'))
+        owner = cloud_url(secure_transform(data['owner_url_dpapi'], decrypt=True))
+        app = cloud_url(secure_transform(data['runtime_url_dpapi'], decrypt=True))
+        if (owner.host, owner.port, owner.database) != (app.host, app.port, app.database):
+            raise ValueError('Owner and runtime must address the same current database')
+        kwargs = dict(host=owner.host, port=owner.port or 5432, dbname=owner.database,
+                      user=owner.username, password=owner.password, **dict(owner.query))
+        return owner, app, kwargs
+    owner, app = stored_urls(root)
+    if database == 'current':
+        active = dotenv_values(Path(root) / '.env').get('DATABASE_URL')
+        if not active or (make_url(active).host, make_url(active).database) != (owner.host, owner.database):
+            raise ValueError('Configure the current database operator connection; local fallback refused')
+    return owner, app, admin_connection(root)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--database', choices=['current', 'local'], default='current',
+                        help='Use the current configured database, or explicitly select the historical local server')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('backup').add_argument('--verify-restore', action='store_true')
     sub.add_parser('restore-test').add_argument('backup_file')
@@ -36,13 +71,13 @@ def main():
     export.add_argument('filename'); export.add_argument('--start', required=True); export.add_argument('--end', required=True)
     export.add_argument('--limit', type=int, default=500)
     args = parser.parse_args()
-    owner, app = stored_urls()
+    owner, app, administrator = operation_connections(args.database)
     if args.command == 'backup':
         result = create_backup(ROOT, owner)
-        if args.verify_restore: result['restore'] = verify_restore(ROOT, result['backup_file'], admin_connection(), owner)
-    elif args.command == 'restore-test': result = verify_restore(ROOT, args.backup_file, admin_connection(), owner)
+        if args.verify_restore: result['restore'] = verify_restore(ROOT, result['backup_file'], administrator, owner)
+    elif args.command == 'restore-test': result = verify_restore(ROOT, args.backup_file, administrator, owner)
     elif args.command == 'benchmark':
-        result = benchmark(admin_connection(), owner, rows=args.rows)
+        result = benchmark(administrator, owner, rows=args.rows)
         atomic_json(paths() / 'benchmark.json', result)
     else:
         engine = create_engine(owner if args.command == 'migrate' else app)

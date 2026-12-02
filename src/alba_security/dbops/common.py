@@ -41,6 +41,14 @@ def pg_tool(name, url, arguments, *, timeout=600):
     binary = shutil.which(name + '.exe') or str(Path(r'C:\Program Files\PostgreSQL\18\bin') / (name + '.exe'))
     environment = dict(os.environ)
     environment['PGPASSWORD'] = url.password
+    # pg_dump/pg_restore receive secrets through the environment, never argv.
+    # Preserve cloud TLS settings that SQLAlchemy otherwise supplies in its URL.
+    for key, variable in {'sslmode': 'PGSSLMODE', 'sslrootcert': 'PGSSLROOTCERT',
+                          'sslcert': 'PGSSLCERT', 'sslkey': 'PGSSLKEY',
+                          'channel_binding': 'PGCHANNELBINDING',
+                          'connect_timeout': 'PGCONNECT_TIMEOUT'}.items():
+        if key in url.query:
+            environment[variable] = str(url.query[key])
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     result = subprocess.run([binary, '--host', url.host, '--port', str(url.port or 5432),
         '--username', url.username, '--dbname', url.database, '--no-password', *arguments],
