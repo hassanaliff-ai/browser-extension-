@@ -1,8 +1,9 @@
 # SecureScope and ExtSecure integration
 
-The root `extension/` is the combined Chrome extension. Do not install the older
-`prototypes/securescope/securescope-extension/` alongside it in the same profile.
-The prototype remains available as Basel's original contribution and test fixture.
+The root `extension/` is the combined Chrome extension. The old standalone
+prototype extension and its JavaScript-only tests were retired during the
+3 December 2026 cleanup. The integrated backend in `prototypes/securescope/backend/`
+and its Python regression tests remain in use.
 
 ## Included contributions
 
@@ -26,7 +27,7 @@ From the repository root, using the project's configured Python environment:
 
 ```text
 python -m pytest -q --basetemp=.private/integration-qa
-node --test extension/tests/*.test.js prototypes/securescope/test/*.test.mjs
+node --test extension/tests/*.test.js
 ```
 
 For real Chrome extension checks, install Playwright's Chromium test browser and

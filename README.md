@@ -1,5 +1,29 @@
 # ExtSecure browser extension and backend
 
+## Current files and deployment
+
+The current Chrome extension is release 0.8.67. Its source is `extension/`, its
+existing installed copy is `ExtSecure Chrome Extension/`, and its distribution
+archive is `ExtSecure Chrome Extension.zip`. Keep the installed directory when
+updating Chrome so its extension identity and profile storage remain associated.
+
+Render starts `scripts/start_cloud_api.py`, which loads the integrated factory
+`prototypes.securescope.backend.primary:create_app`. That backend directory is
+active despite its historical name. The shared API address is
+`https://extsecure-api-htg7.onrender.com`, with PostgreSQL on Neon. Private
+scheduled reports use `.github/workflows/cloud-reports.yml` and
+`scripts/run_cloud_reports.py`.
+
+`Backup ExtSecure Database.cmd` uses the current Neon operator connection and
+performs an isolated restore check. See [database operations](docs/Database%20Operations.md).
+Credentials, live data, backups, current tests and maintenance tools are retained.
+
+The 3 December 2026 cleanup removed duplicate contribution snapshots and the
+old standalone SecureScope browser extension. The sections below include
+historical integration and optional local compatibility instructions. Current
+cloud operation does not require those old tunnel addresses or another browser
+extension installation.
+
 ## Basel SecureScope API integration
 
 The extension submits URL checks using Basel's `/api/v1/check` contract, and
