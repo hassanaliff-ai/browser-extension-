@@ -19,3 +19,6 @@
 .provider-evidence .risk-pill span{font-size:12px;line-height:1.4}
 .provider-evidence .risk-pill strong{font-size:20px;line-height:1.2;overflow-wrap:anywhere}
 .provider-ratio{display:flex;flex-direction:column;gap:6px}.provider-ratio strong{font-size:32px;line-height:1.2}
+
+/* Approved project mark retains its complete wordmark. */
+.brand img{object-fit:contain;width:58px;height:54px;flex-shrink:0}

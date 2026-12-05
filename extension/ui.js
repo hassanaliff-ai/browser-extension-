@@ -69,7 +69,7 @@ const ICONS={shield:'M12 3l8 3v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M8 12l3 3 5-6',gri
 
 const icon=name=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${ICONS[name]??ICONS.shield}"/></svg>`;
 
-const brand=()=>'<div class="brand"><img src="icons/brand.svg" alt=""><div>ExtSecure<small>Browser security</small></div></div>';
+const brand=()=>'<div class="brand"><img src="icons/extsecure-logo.png" alt=""><div>ExtSecure<small>Browser security</small></div></div>';
 
 const tag=value=>`<span class="tag ${esc(String(value??'Unknown').toLowerCase().replace(/[^a-z_]/g,''))}"><span class="dot"></span>${esc(value??'Unknown')}</span>`;
 
