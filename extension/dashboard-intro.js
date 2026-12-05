@@ -48,13 +48,15 @@
     if (document.documentElement.dataset.motion === 'off') close();
   });
   preferenceObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-motion']});
-  const configure = (preferences = {}) => {
+  const configure = async (preferences = {}) => {
     if (closed) return;
     if (preferences.animations === false || media.matches ||
         document.documentElement.dataset.motion === 'off') {
       close();
       return;
     }
+    try { await overlay.querySelector('img').decode(); } catch { close(); return; }
+    if (closed) return;
     overlay.classList.add('intro-moving');
     minimumTimer = setTimeout(() => {
       minimumElapsed = true;

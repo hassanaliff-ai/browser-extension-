@@ -31,7 +31,7 @@ const server = http.createServer(async (request, response) => {
 await new Promise(resolve => server.listen(8911, '127.0.0.1', resolve));
 let browser;
 try {
-  browser = await chromium.launch({channel:'chrome', headless:true});
+  browser = await chromium.launch({channel:'chrome', headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
   const page = await browser.newPage({viewport:{width:1440,height:960}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -42,6 +42,7 @@ try {
   const output = path.join(root, '..', '.private', 'dashboard-intro-review');
   await fs.mkdir(output, {recursive:true});
   await page.waitForTimeout(500); // Capture the visible middle of the entrance.
+  await page.locator('#dashboard-intro img').evaluate(async node => { await node.decode(); });
   assert(Number(await page.locator('#dashboard-intro img').evaluate(node => getComputedStyle(node).opacity)) > .8);
   await page.screenshot({path:path.join(output,'opening.png')});
   await page.locator('#dashboard-intro').waitFor({state:'hidden'});
