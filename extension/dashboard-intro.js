@@ -6,17 +6,13 @@
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   const previousInert = workspace.inert;
   let closed = false;
-  let ready = false;
-  let minimumElapsed = false;
-  let minimumTimer;
-  let observer;
+  let openingTimer;
   let preferenceObserver;
   const close = () => {
     if (closed) return;
     closed = true;
     clearTimeout(deadline);
-    clearTimeout(minimumTimer);
-    observer?.disconnect();
+    clearTimeout(openingTimer);
     preferenceObserver?.disconnect();
     media.removeEventListener('change', reduceMotion);
     const hadFocus = overlay.contains(document.activeElement);
@@ -30,20 +26,14 @@
       }
     }
   };
-  const revealIfReady = () => {
-    ready = Boolean(workspace.querySelector('#main'));
-    if (ready && minimumElapsed) close();
-  };
   const reduceMotion = () => { if (media.matches) close(); };
   // Broken images or a slow/failed worker must never trap the user.
-  const deadline = setTimeout(close, 3000);
+  let deadline = setTimeout(close, 3000);
   document.getElementById('intro-skip')?.addEventListener('click', close);
   overlay.querySelector('img')?.addEventListener('error', close);
   overlay.hidden = false;
   workspace.inert = true;
   media.addEventListener('change', reduceMotion);
-  observer = new MutationObserver(revealIfReady);
-  observer.observe(workspace, {childList: true, subtree: true});
   preferenceObserver = new MutationObserver(() => {
     if (document.documentElement.dataset.motion === 'off') close();
   });
@@ -57,12 +47,10 @@
     }
     try { await overlay.querySelector('img').decode(); } catch { close(); return; }
     if (closed) return;
+    clearTimeout(deadline);
+    overlay.dataset.introStarted = String(performance.now());
     overlay.classList.add('intro-moving');
-    minimumTimer = setTimeout(() => {
-      minimumElapsed = true;
-      revealIfReady();
-    }, 1100);
-    revealIfReady();
+    openingTimer = setTimeout(close, 5000);
   };
   if (globalThis.chrome?.storage?.local) {
     chrome.storage.local.get('preferences').then(result => configure(result.preferences), () => configure());

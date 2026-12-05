@@ -41,11 +41,14 @@ try {
   assert.equal(await page.locator('#app').evaluate(node => node.inert), true);
   const output = path.join(root, '..', '.private', 'dashboard-intro-review');
   await fs.mkdir(output, {recursive:true});
-  await page.waitForTimeout(500); // Capture the visible middle of the entrance.
+  await page.waitForTimeout(2200); // Capture the settled phase of the five-second entrance.
   await page.locator('#dashboard-intro img').evaluate(async node => { await node.decode(); });
   assert(Number(await page.locator('#dashboard-intro img').evaluate(node => getComputedStyle(node).opacity)) > .8);
   await page.screenshot({path:path.join(output,'opening.png')});
+  assert.equal(await page.locator('#dashboard-intro').isVisible(), true);
   await page.locator('#dashboard-intro').waitFor({state:'hidden'});
+  const elapsed = await page.locator('#dashboard-intro').evaluate(node => performance.now() - Number(node.dataset.introStarted));
+  assert(elapsed >= 4900 && elapsed < 6500, 'The opening sequence lasts five seconds');
   await page.locator('form[data-form="login"]').waitFor({state:'visible'});
   assert.equal(await page.locator('#app').evaluate(node => node.inert), false);
   await page.screenshot({path:path.join(output,'workspace.png')});
@@ -63,7 +66,7 @@ try {
   assert.equal(await page.locator('#app').evaluate(node => node.inert), false);
 
   await page.goto(url + '/fixture');
-  await page.locator('#dashboard-intro').waitFor({state:'hidden',timeout:4500});
+  await page.locator('#dashboard-intro').waitFor({state:'hidden',timeout:6500});
   assert.equal(await page.locator('#app').evaluate(node => node.inert), false);
 
   await page.goto(url + '/fixture');
