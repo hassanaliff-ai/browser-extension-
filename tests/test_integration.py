@@ -94,7 +94,7 @@ def test_legacy_scan_requires_approved_identity_when_monitoring_is_enabled(integ
     assert respx_mock.calls.call_count == 0
 
 
-def test_legacy_scan_rejects_pending_accounts_and_manager_scan_submission(integrated_client,respx_mock):
+def test_legacy_scan_rejects_pending_accounts(integrated_client,respx_mock):
     from datetime import timedelta
     from alba_security.admin_auth import AdminSession, _digest
     from alba_security.models import utc_now
@@ -109,14 +109,15 @@ def test_legacy_scan_rejects_pending_accounts_and_manager_scan_submission(integr
             db.add(AdminSession(token_hash=_digest(username+'-session-token'),username=username,
                 expires_at=utc_now()+timedelta(minutes=10)))
         db.commit()
-    for username, expected in [('pending-manager',401),('approved-manager',403)]:
+    for username, expected in [('pending-manager',401)]:
         result = client.post('/scan',headers={'X-Ingest-Token':'','Authorization':'Bearer '+username+'-session-token'},
             json={'target':'8.8.8.8','scan_type':'ip'})
         assert result.status_code == expected
     assert respx_mock.calls.call_count == 0
 
 
-def test_approved_normal_scan_is_linked_to_personal_history(integrated_client,respx_mock):
+@pytest.mark.parametrize('role', ['normal_user', 'manager'])
+def test_approved_user_scan_is_linked_to_personal_history(integrated_client,respx_mock,role):
     from datetime import timedelta
     from alba_security.admin_auth import AdminSession, _digest
     from alba_security.models import PersonalScan, utc_now
@@ -127,7 +128,7 @@ def test_approved_normal_scan_is_linked_to_personal_history(integrated_client,re
     with monitor.state.session_factory() as db:
         db.add(RegisteredAdmin(username='normal',password_hash=_PASSWORD_HASH,
             totp_encrypted=directory.cipher().encrypt(_TOTP_SECRET.encode()).decode(),status='active',
-            role='normal_user',approved_by=directory.primary.username))
+            role=role,approved_by=directory.primary.username))
         db.add(AdminSession(token_hash=_digest(token),username='normal',expires_at=utc_now()+timedelta(minutes=10)))
         db.commit()
     respx_mock.get(f'{VT_BASE}/files/{_SHA256}').mock(return_value=Response(200,json=object_payload(harmless=10)))

@@ -112,7 +112,7 @@ def extension_capabilities(request: Request, response: Response) -> Capabilities
     response.headers['Cache-Control'] = 'no-store'
     features = []
     if monitor is not None:
-        features = ["incident_cases", "threat_containment", "evidence_export", "domain_age", "account_validity_v1"]
+        features = ["incident_cases", "threat_containment", "evidence_export", "domain_age", "account_validity_v1", "all_role_scanning_v1"]
     return CapabilitiesResponse(api_version=request.app.version, monitoring_available=monitor is not None,
         monitoring_base='/monitor/api' if monitor is not None else None,
         monitoring_docs='/monitor/docs' if monitor is not None else None, capabilities=features)
@@ -279,7 +279,7 @@ def _authorize_scan(monitoring_app: FastAPI, request: Request) -> str | None:
         actor = directory.actor(db, authorization[7:])
         if not actor:
             raise HTTPException(401, 'Approved account sign-in required')
-        if directory.role(db, actor) not in {'head_administrator', 'administrator', 'normal_user'}:
+        if directory.role(db, actor) not in {'head_administrator', 'administrator', 'manager', 'normal_user'}:
             raise HTTPException(403, 'Your role does not permit scan submission')
         from alba_security.inventory import enforce_device
         enforce_device(db, request)

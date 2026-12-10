@@ -225,6 +225,26 @@ def test_normal_uploaded_files_use_the_same_personal_boundary(roles,isolated_fil
     assert detail.status_code == 200
     assert detail.json()['device_id'].startswith('user-')
 
+
+@pytest.mark.parametrize('upload', [False, True])
+def test_manager_file_checks_work_without_spoofing_other_devices(roles, isolated_file_reputation, upload):
+    client, app, headers, _ = roles
+    if upload:
+        result = client.post('/api/admin/downloads/scan-file', headers=headers['manager'],
+            data={'device_id':'spoofed','device_name':'Spoofed'}, files={'file':('example.txt',b'isolated manager fixture')})
+    else:
+        result = client.post('/api/admin/downloads/scan', headers=headers['manager'],
+            json={'sha256':'b'*64,'device_id':'spoofed','device_name':'Spoofed','extension_key':'spoofed'})
+    assert result.status_code == 201, result.text
+    scan_id = result.json()['id']
+    detail = client.get('/api/my/scans/'+scan_id, headers=headers['manager'])
+    assert detail.status_code == 200
+    assert detail.json()['device_id'].startswith('user-')
+    assert detail.json()['extension_id'] is None
+    assert client.get('/api/my/scans/'+scan_id, headers=headers['normal_user']).status_code == 404
+    with app.state.session_factory() as db:
+        assert db.get(PersonalScan, scan_id).username == 'manager'
+
 def test_manager_investigates_cases_but_normal_users_cannot_be_assigned(roles):
     client, _, headers, _ = roles
     evidence = scan(client)

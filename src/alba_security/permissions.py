@@ -104,6 +104,8 @@ def allowed(role, method, route):
             return role in {'head_administrator', 'administrator', 'manager'}
     if (method, route) in {('GET', '/api/admin/me'), ('POST', '/api/admin/logout'), ('POST', '/api/admin/password')}:
         return role in ROLE_LABELS
+    if method == 'POST' and route in {'/api/admin/downloads/scan', '/api/admin/downloads/scan-file'}:
+        return role in ROLE_LABELS
     if (method, route) in OWNER_ROUTES:
         return role == 'head_administrator'
     if role == 'normal_user':
@@ -127,8 +129,7 @@ def profile(username, role):
     views = list(ALL_VIEWS)
     if role not in ROLE_LABELS: views = []
     elif role == 'manager':
-        views = [v for v in views if v not in {'Downloaded-file checks',
-            'Whitelist & overrides', 'Privacy governance',
+        views = [v for v in views if v not in {'Whitelist & overrides', 'Privacy governance',
             'Detection evaluation', 'Usability and accessibility'}]
     elif role == 'normal_user': views = ['Downloaded-file checks', 'My file history', 'Security guidance', 'My account', 'Website access', 'User feedback', 'User suggestions']
     return {'username': username, 'display_name': 'Head of Administrator' if role == 'head_administrator' else username,

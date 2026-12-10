@@ -102,7 +102,7 @@ test('The monitoring overview has role-appropriate quick actions and connection 
  try{await navigate('overview');assert.match(app.innerHTML,/workflow-actions/);assert.match(app.innerHTML,/data-action="check-connection"/);await snapshot('overview');
   profile.role='manager';profile.role_label='Manager';data.pending_alerts=0;
   await handlers.click({target:{closest:()=>({dataset:{action:'refresh'},setAttribute(){},removeAttribute(){},isConnected:true})}});
-  assert.doesNotMatch(app.innerHTML,/data-action="go-files"/);assert.match(app.innerHTML,/data-action="go-reports"/);
+  assert.match(app.innerHTML,/data-action="go-files"/);assert.match(app.innerHTML,/data-action="go-reports"/);
  }finally{profile.role='head_administrator';profile.role_label='Head of Administrator';chrome.runtime.sendMessage=original;}
 });
 

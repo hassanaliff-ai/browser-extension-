@@ -126,7 +126,7 @@ def test_extension_rate_limit_does_not_flood_lookup(extension_client):
     assert client.post('/extension/scan',json={'target':'https://example.com/'}).status_code==429
     assert lookup.await_count==1
 
-def test_extension_manager_scan_denied(extension_client):
+def test_extension_manager_can_submit_owned_scan(extension_client):
     client,monitor,application=extension_client
     directory=monitor.state.admin_directory
     with monitor.state.session_factory() as db:
@@ -134,8 +134,12 @@ def test_extension_manager_scan_denied(extension_client):
         db.add(AdminSession(username='test-manager',token_hash=_digest('manager-session'),expires_at=utc_now()+timedelta(minutes=10)))
         db.commit()
     lookup=mock_lookup(application)
-    assert client.post('/extension/scan',headers={'Authorization':'Bearer manager-session'},json={'target':'https://example.com/'}).status_code==403
-    lookup.assert_not_called()
+    result=client.post('/extension/scan',headers={'Authorization':'Bearer manager-session'},json={'target':'https://example.com/'})
+    assert result.status_code==201,result.text
+    lookup.assert_called_once()
+    with monitor.state.session_factory() as db:
+        from alba_security.models import PersonalScan
+        assert db.get(PersonalScan,result.json()['id']).username=='test-manager'
 
 def test_machine_token_cannot_impersonate_extension_account(extension_client):
     client,_,application=extension_client

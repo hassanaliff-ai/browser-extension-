@@ -10,9 +10,10 @@ globalThis.window={history:{replaceState(){}},addEventListener(){}};
 globalThis.document={body:{classList:{contains:name=>name==='popup'},querySelectorAll:()=>[]},documentElement:{},
  querySelector:selector=>({'#app':app,'#main':{focus(){}},'#toast':{}}[selector]),createTreeWalker:()=>({nextNode:()=>null})};
 globalThis.NodeFilter={SHOW_TEXT:4};globalThis.MutationObserver=class{observe(){}};globalThis.setTimeout=()=>0;
+const profile={username:'test-head',role:'head_administrator',role_label:'Head of Administrator',inventory:{linked:true}};
 globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  if(message.type==='PREFERENCES')return {ok:true,data:{language:'en',timeZone:'Asia/Riyadh'}};
- if(message.type==='STATE')return {ok:true,data:{profile:{username:'test-head',role:'head_administrator',role_label:'Head of Administrator',inventory:{linked:true}},version:VERSION}};
+ if(message.type==='STATE')return {ok:true,data:{profile,version:VERSION}};
  if(message.type==='ACTIVE_TAB')return {ok:true,data:{url:'https://example.com/',host:'example.com'}};
  if(message.type==='SCAN_URL')return {ok:true,data:{id:'test-url',severity:'Low',score:0,completeness:'complete',target_kind:'url',target_display:'example.com',findings:[],lookup:{status:'complete'}}};
  throw new Error('Unexpected message '+message.type);
@@ -24,6 +25,18 @@ test('Toolbar popup exposes scanning, website access, account verification and r
  assert.match(app.innerHTML,/2FA verified/);assert.match(app.innerHTML,/data-action="check-connection"/);
  if(process.env.EXTSECURE_UI_QA_OUTPUT){await fs.mkdir(process.env.EXTSECURE_UI_QA_OUTPUT,{recursive:true});await fs.writeFile(path.join(process.env.EXTSECURE_UI_QA_OUTPUT,'popup-ready.html'),app.innerHTML);}
 });
+test('Every approved role receives the same page, file, QR and dashboard popup',async()=>{
+ let expected;
+ for(const role of ['normal_user','manager','administrator','head_administrator']){
+  profile.role=role;profile.role_label=role;
+  await handlers.click({target:{closest:()=>({dataset:{action:'refresh'},isConnected:true,setAttribute(){},removeAttribute(){},closest:()=>null})}});
+  const main=app.innerHTML.split('<main id="main" class="popup-main">')[1].split('</main>')[0];
+  for(const action of ['scan-active','toggle-file','toggle-qr','open-console'])assert.match(main,new RegExp('data-action="'+action+'"'));
+  assert.doesNotMatch(main,/Security workspace/);
+  if(expected)assert.equal(main,expected);else expected=main;
+ }
+});
+
 test('Popup results stay compact and offer the full evidence workspace',async()=>{
  const button={dataset:{action:'scan-active'},innerHTML:'Check current destination',isConnected:true,setAttribute(){},removeAttribute(){},closest:()=>null};
  await handlers.click({target:{closest:()=>button}});

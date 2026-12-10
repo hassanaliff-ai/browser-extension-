@@ -699,7 +699,7 @@ def create_app(
         linked_device = getattr(request.state, 'inventory_device_id', None)
         if linked_device:
             payload = payload.model_copy(update=scan_device_fields(db, linked_device))
-        elif admin_auth.role(db, actor) == 'normal_user':
+        elif admin_auth.role(db, actor) in {'normal_user', 'manager'}:
             payload = payload.model_copy(update={
                 'device_id':'user-'+hashlib.sha256(actor.encode()).hexdigest()[:32],
                 'device_name':'Personal file checks', 'extension_key':None,
