@@ -52,7 +52,7 @@ export function connectionMessage(result={}) {
   const reason={timeout:'The connection timed out.',network_error:'Chrome could not connect to this address.',http_error:'The server returned HTTP '+(result.http_status??'error')+'.',invalid_response:'The server did not return a valid health response.',unexpected_service:'This address did not identify itself as ExtSecure TestAPI.'}[result.reason]??'The API could not be verified.';
   const local=/^http:\/\/(127\.0\.0\.1|localhost)(?::\d+)?$/.test(origin);
   const hosted=/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(origin);
-  if(hosted)return reason+' '+origin+' The free cloud API may need about a minute to wake after inactivity. Retry Check API connection; the host laptop can stay off and your account does not expire.';
+  if(hosted)return reason+' '+origin+' The free cloud API may need about a minute to wake after inactivity. Retry Check API connection; the host laptop can stay off. A connection timeout does not change account validity.';
   return reason+' '+origin+' '+(local?'This package uses localhost. On another device, install the public HTTPS ZIP; on the host, start TestAPI.':'Open this address with /health in Chrome and check the internet connection. The host computer, API and HTTPS tunnel must be running. Retry Check API connection after connectivity returns; a timeout does not mean your account expired.');
 }
 

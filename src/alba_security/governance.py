@@ -320,10 +320,17 @@ def install_governance(app, session_scope, require_actor, directory):
     @app.get('/api/admin/accounts')
     def accounts(actor: str = Admin, db: Session = Depends(session_scope)):
         from alba_security.permissions import ROLE_LABELS, can_approve_role
-        return [{'username': name, 'source': 'configured' if name in directory.accounts else 'registered',
-                 'role':directory.role(db,name), 'role_label':ROLE_LABELS[directory.role(db,name)]}
-                for name in directory.all_accounts(db)
-                if actor == directory.primary.username or can_approve_role(directory.role(db,actor), directory.role(db,name))]
+        from alba_security.registration import RegisteredAdmin
+        result=[]
+        for name in directory.all_accounts(db, include_expired=True):
+            effective_role=directory.role(db,name)
+            row=db.get(RegisteredAdmin,name) if name != directory.primary.username else None
+            role=effective_role or (row.role if row else None)
+            if actor == directory.primary.username or can_approve_role(directory.role(db,actor),role):
+                result.append({'username':name,'source':'configured' if name in directory.accounts else 'registered',
+                    'role':role,'role_label':ROLE_LABELS.get(role,role),'access_active':effective_role is not None,
+                    **directory.validity(db,name)})
+        return result
 
     @app.get('/api/case-assignees', dependencies=[Admin])
     def assignees(db: Session = Depends(session_scope)):

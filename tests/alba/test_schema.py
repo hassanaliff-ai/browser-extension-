@@ -34,3 +34,16 @@ def test_existing_authentication_rows_gain_identity_without_losing_sessions(tmp_
     with engine.connect() as connection:
         assert connection.exec_driver_sql('SELECT token_hash FROM admin_sessions').scalar() == 'old-token-hash'
     ensure_schema(engine)
+
+
+def test_existing_account_keeps_unlimited_access_after_schema_upgrade(tmp_path):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'old-account.db').as_posix()}")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE registered_administrators (username VARCHAR(120) PRIMARY KEY, password_hash TEXT, totp_encrypted TEXT, status VARCHAR(30), role VARCHAR(30), approved_by VARCHAR(120), approved_at TIMESTAMP, created_at TIMESTAMP)")
+        connection.exec_driver_sql("INSERT INTO registered_administrators (username,status,role,approved_by) VALUES ('legacy-user','active','normal_user','fixture-head')")
+    ensure_schema(engine)
+    ensure_schema(engine)
+    with engine.connect() as connection:
+        row = connection.exec_driver_sql("SELECT username,status,account_expires_at FROM registered_administrators").one()
+        assert tuple(row) == ('legacy-user','active',None)
+    engine.dispose()

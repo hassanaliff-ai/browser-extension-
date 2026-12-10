@@ -449,6 +449,7 @@ def create_app(
     def current_account(request: Request, actor: str = Depends(require_actor), db: Session = Depends(session_scope)):
         from alba_security.permissions import profile
         result = profile(actor, admin_auth.role(db, actor))
+        result.update(admin_auth.validity(db, actor))
         result['inventory'] = browser_state(db, request)
         return result
 

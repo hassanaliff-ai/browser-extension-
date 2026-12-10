@@ -66,6 +66,7 @@ MANAGER_READS = READ_ROUTES - {
 OWNER_ROUTES = {
     ('POST', '/api/admin/accounts/{username}/disable'),
     ('POST', '/api/admin/accounts/{username}/role'),
+    ('POST', '/api/admin/accounts/{username}/validity'),
 }
 
 def allowed(role, method, route):

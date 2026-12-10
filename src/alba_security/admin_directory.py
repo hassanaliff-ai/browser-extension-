@@ -5,8 +5,10 @@ import hashlib
 import base64
 import hmac
 import os
+from datetime import timezone
 from sqlalchemy.orm import Session
 from alba_security.admin_auth import AdminAuth, AdminLoginChallenge, AdminSession, AuthenticationError, _digest
+from alba_security.models import utc_now
 
 
 class AdminDirectory:
@@ -79,10 +81,18 @@ class AdminDirectory:
             return account
         return self.accounts.get(username) or self.build_account(row.username, row.password_hash, secret)
 
-    def all_accounts(self, db):
+    def all_accounts(self, db, *, include_expired=False):
         from alba_security.registration import RegisteredAdmin
         from sqlalchemy import select
-        return {self.primary.username: self.primary, **{r.username: None for r in db.scalars(select(RegisteredAdmin).where(RegisteredAdmin.status == 'active')) if self.role(db, r.username)}}
+        return {self.primary.username: self.primary, **{r.username: None for r in db.scalars(select(RegisteredAdmin).where(RegisteredAdmin.status == 'active')) if include_expired or self.role(db, r.username)}}
+
+    def validity(self, db, username):
+        from alba_security.registration import RegisteredAdmin
+        from alba_security.admin_auth import _utc
+        row = db.get(RegisteredAdmin, username) if username != self.primary.username else None
+        expiry = _utc(row.account_expires_at).astimezone(timezone.utc) if row and row.account_expires_at else None
+        return {'account_expires_at':expiry.isoformat() if expiry else None,
+                'account_expired':expiry is not None and expiry <= utc_now()}
 
     def complete_login(self, db: Session, challenge_token: str, totp_code: str):
         challenge = db.get(AdminLoginChallenge, _digest(challenge_token))
@@ -129,6 +139,9 @@ class AdminDirectory:
         from alba_security.permissions import can_approve_role
         row = db.get(RegisteredAdmin, username)
         if row and row.status == 'active' and row.role in {'administrator', 'manager', 'normal_user'}:
+            from alba_security.admin_auth import _utc
+            if row.account_expires_at and _utc(row.account_expires_at) <= utc_now():
+                return None
             reviewer_role = self.role(db, row.approved_by, visited)
             return row.role if can_approve_role(reviewer_role, row.role) else None
         return None

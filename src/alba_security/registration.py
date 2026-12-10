@@ -1,11 +1,11 @@
 """Public registration; verified enrollment and admin approval gate access."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import secrets
 from typing import Literal
 import pyotp
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import DateTime, String, Text, Integer, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -23,6 +23,7 @@ class RegisteredAdmin(Base):
     role: Mapped[str] = mapped_column(String(30), default='normal_user')
     approved_by: Mapped[str | None] = mapped_column(String(120))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    account_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
@@ -79,6 +80,27 @@ class AccountDisable(BaseModel):
     reason: str = Field(min_length=8, max_length=500, pattern=r'.*\S.*')
 
 
+class AccountValidity(BaseModel):
+    account_expires_at: AwareDatetime | None = None
+
+    @field_validator('account_expires_at')
+    @classmethod
+    def future_expiry(cls, value):
+        if value is not None:
+            value = value.astimezone(timezone.utc)
+            if value <= utc_now():
+                raise ValueError('Choose a future account expiry date and time')
+        return value
+
+
+class AccountApproval(AccountReview, AccountValidity):
+    pass
+
+
+class AccountValidityChange(AccountDisable, AccountValidity):
+    account_expires_at: AwareDatetime | None = Field(...)
+
+
 def install_registration(app, session_scope, require_actor, directory, throttle):
     from alba_security.governance import audit
     from alba_security.admin_auth import AdminSession
@@ -102,17 +124,23 @@ def install_registration(app, session_scope, require_actor, directory, throttle)
         reviewer_role = directory.role(db, actor)
         if username == actor or not can_approve_role(reviewer_role, row.role) or not can_approve_role(reviewer_role, payload.role):
             raise HTTPException(403, 'You may only approve or reject accounts below your own role')
+        expiry = payload.account_expires_at if decision == 'active' else None
+        if expiry is not None and expiry <= utc_now():
+            raise HTTPException(422, 'Choose a future account expiry date and time')
         changed = db.execute(update(RegisteredAdmin).where(RegisteredAdmin.username == username, RegisteredAdmin.status == 'pending_review', RegisteredAdmin.role == row.role).values(status=decision, role=payload.role if decision == 'active' else 'normal_user',
-                approved_by=actor if decision == 'active' else None, approved_at=utc_now() if decision == 'active' else None))
+                approved_by=actor if decision == 'active' else None, approved_at=utc_now() if decision == 'active' else None,
+                account_expires_at=expiry))
         if changed.rowcount != 1:
             db.rollback()
             raise HTTPException(409, 'This account is no longer pending review')
-        audit(db, 'account', username, actor, 'registration_approved' if decision == 'active' else 'registration_rejected', reason=payload.reason, role=payload.role if decision == 'active' else None)
+        audit(db, 'account', username, actor, 'registration_approved' if decision == 'active' else 'registration_rejected', reason=payload.reason, role=payload.role if decision == 'active' else None,
+              account_expires_at=expiry.isoformat() if expiry else None)
         db.commit()
-        return {'username':username,'status':decision,'role':payload.role if decision == 'active' else 'normal_user'}
+        return {'username':username,'status':decision,'role':payload.role if decision == 'active' else 'normal_user',
+                'account_expires_at':expiry.isoformat() if expiry else None}
 
     @app.post('/api/admin/registrations/{username}/approve')
-    def approve(username: str, payload: AccountReview, actor: str = Reviewer, db: Session = Depends(session_scope)):
+    def approve(username: str, payload: AccountApproval, actor: str = Reviewer, db: Session = Depends(session_scope)):
         return review_account(username,payload,actor,db,'active')
 
     @app.post('/api/admin/registrations/{username}/reject')
@@ -214,3 +242,24 @@ def install_registration(app, session_scope, require_actor, directory, throttle)
         audit(db, 'account', username, actor, 'account_role_changed', previous_role=previous, role=payload.role, reason=payload.reason)
         db.commit()
         return {'username':username,'role':payload.role,'sessions_revoked':True}
+
+    @app.post('/api/admin/accounts/{username}/validity')
+    def change_validity(username: str, payload: AccountValidityChange, actor: str = Admin, db: Session = Depends(session_scope)):
+        if username == directory.primary.username:
+            raise HTTPException(409, 'The main administrator account is protected')
+        row = db.scalar(select(RegisteredAdmin).where(RegisteredAdmin.username == username).with_for_update())
+        if row is None or row.status != 'active':
+            raise HTTPException(404, 'Active registered account not found')
+        if not payload.confirmed:
+            raise HTTPException(422, 'Confirm the account validity change')
+        if payload.account_expires_at is not None and payload.account_expires_at <= utc_now():
+            raise HTTPException(422, 'Choose a future account expiry date and time')
+        previous = _utc(row.account_expires_at).isoformat() if row.account_expires_at else None
+        row.account_expires_at = payload.account_expires_at
+        # A renewed account must sign in again; old sessions stay revoked.
+        db.execute(update(AdminSession).where(AdminSession.username == username).values(revoked_at=utc_now()))
+        expiry = payload.account_expires_at.isoformat() if payload.account_expires_at else None
+        audit(db, 'account', username, actor, 'account_validity_changed', reason=payload.reason,
+              previous_account_expires_at=previous, account_expires_at=expiry)
+        db.commit()
+        return {'username':username,'account_expires_at':expiry,'sessions_revoked':True}

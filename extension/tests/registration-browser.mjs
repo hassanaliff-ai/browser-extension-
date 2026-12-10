@@ -41,7 +41,7 @@ try{
  const row=page.locator('tr').filter({hasText:'signup-example'});assert.equal(await row.count(),1);record('Verified registration appears in the administrator approval dashboard');
  await page.screenshot({path:path.join(output,'pending-approval.png'),fullPage:true});
  await page.getByText('Review an access request',{exact:true}).click();const review=page.locator('[data-form="account-review"]');
- await review.locator('[name="username"]').selectOption('signup-example');await review.locator('[name="role"]').selectOption('normal_user');await review.locator('[name="confirmed"]').check();await review.locator('[name="reason"]').fill('Verified the isolated test account identity and requested access.');await review.locator('[type="submit"]').click();
+ await review.locator('[name="username"]').selectOption('signup-example');await review.locator('[name="role"]').selectOption('normal_user');await review.locator('[name="account_validity"]').selectOption('unlimited');await review.locator('[name="confirmed"]').check();await review.locator('[name="reason"]').fill('Verified the isolated test account identity and requested access.');await review.locator('[type="submit"]').click();
  await page.waitForFunction(()=>!document.querySelector('[data-form="account-review"]'));record('Head administrator approves the verified account through the real review form');
  await page.locator('[data-action="logout"]').first().click();login=page.locator('[data-form="login"]');await login.locator('[name="username"]').fill('signup-example');await login.locator('[name="password"]').fill(process.env.EXTSECURE_TEST_PASSWORD);await login.locator('[type="submit"]').click();
  second=page.locator('[data-form="verify"]');await second.waitFor();

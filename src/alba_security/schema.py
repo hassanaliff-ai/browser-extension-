@@ -61,11 +61,14 @@ def ensure_schema(engine: Engine) -> None:
                 connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN{conditional} username VARCHAR(120)")
     if 'registered_administrators' in inspector.get_table_names():
         columns = {item['name'] for item in inspector.get_columns('registered_administrators')}
+        if 'account_expires_at' not in columns and engine.dialect.name == 'postgresql':
+            raise RuntimeError('Apply PostgreSQL migration 0015 before starting this release; account validity requires an owner schema upgrade.')
         with engine.begin() as connection:
             for name, definition in {
                 'role': "VARCHAR(30) NOT NULL DEFAULT 'normal_user'",
                 'approved_by': 'VARCHAR(120)',
                 'approved_at': 'TIMESTAMP',
+                'account_expires_at': 'TIMESTAMP',
             }.items():
                 if name not in columns:
                     connection.exec_driver_sql(f'ALTER TABLE registered_administrators ADD COLUMN {name} {definition}')

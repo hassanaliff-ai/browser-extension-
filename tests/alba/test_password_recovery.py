@@ -104,5 +104,5 @@ def test_database_migrations_include_persistent_password_credentials():
     from pathlib import Path
     assert 'account_passwords' in load_metadata().tables
     revisions = migration_files(Path(__file__).resolve().parents[2] / 'sql' / 'migrations')
-    assert revisions[-1]['version'] == '0014'
-    assert 'account_passwords' in revisions[-1]['up']
+    password_revision = next(r for r in revisions if r['version'] == '0014')
+    assert 'account_passwords' in password_revision['up']

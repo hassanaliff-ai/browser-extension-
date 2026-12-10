@@ -112,7 +112,7 @@ def extension_capabilities(request: Request, response: Response) -> Capabilities
     response.headers['Cache-Control'] = 'no-store'
     features = []
     if monitor is not None:
-        features = ["incident_cases", "threat_containment", "evidence_export", "domain_age"]
+        features = ["incident_cases", "threat_containment", "evidence_export", "domain_age", "account_validity_v1"]
     return CapabilitiesResponse(api_version=request.app.version, monitoring_available=monitor is not None,
         monitoring_base='/monitor/api' if monitor is not None else None,
         monitoring_docs='/monitor/docs' if monitor is not None else None, capabilities=features)
