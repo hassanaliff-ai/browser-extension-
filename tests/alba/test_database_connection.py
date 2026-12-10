@@ -4,6 +4,23 @@ from alba_security.models import Base,PersonalScan,Scan,Finding,Alert,SecurityEv
 from tests.alba.test_roles import roles
 from test_threat_containment import system
 
+
+def test_postgresql_session_options_preserve_schema_and_keep_bounded_waits():
+    from sqlalchemy.engine import URL
+    from alba_security.api import database_engine_options
+    url=URL.create('postgresql+psycopg',host='127.0.0.1',database='extsecure_test_options',
+        query={'options':'-c search_path=isolated_evidence -c timezone=UTC -c lock_timeout=0'})
+    options=database_engine_options(url.render_as_string())['connect_args']['options']
+    assert options.startswith('-c search_path=isolated_evidence -c timezone=UTC -c lock_timeout=0 ')
+    assert options.endswith('-c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000')
+
+
+def test_repeated_postgresql_option_parameters_are_rejected():
+    import pytest
+    from alba_security.api import database_engine_options
+    with pytest.raises(ValueError,match='session options once'):
+        database_engine_options('postgresql://localhost/extsecure_test_options?options=a&options=b')
+
 def test_database_identity_is_admin_only_and_never_contains_secrets(roles):
     client,_,headers,_=roles
     assert client.get('/api/database/status').status_code==401

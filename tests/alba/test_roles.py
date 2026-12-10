@@ -186,7 +186,16 @@ def test_disabled_account_loses_access_and_cannot_sign_in(roles):
     assert client.get('/api/admin/me',headers=headers['manager']).status_code == 401
     assert client.post('/api/admin/login',json={'username':'manager','password':PASSWORD}).status_code == 401
 
-def test_normal_file_checks_are_personal_and_cannot_spoof_devices(roles):
+@pytest.fixture
+def isolated_file_reputation(monkeypatch):
+    # These tests verify ownership, not a live reputation provider. An unknown
+    # fixture must still produce account-scoped evidence without network I/O.
+    from alba_security.file_lookup import FileVerdict
+    monkeypatch.setattr('alba_security.api.lookup_file_hash',
+        lambda *_args,**_kwargs:FileVerdict('unknown',reason='isolated_role_test'))
+
+
+def test_normal_file_checks_are_personal_and_cannot_spoof_devices(roles,isolated_file_reputation):
     client, app, headers, _ = roles
     payload = {'sha256':'a'*64,'device_id':'someone-elses-device','device_name':'Forged device',
         'extension_key':'forged-extension','extension_name':'Forged extension'}
@@ -207,7 +216,7 @@ def test_normal_file_checks_are_personal_and_cannot_spoof_devices(roles):
     with app.state.session_factory() as db:
         assert db.get(PersonalScan,own_id).username == 'normal_user'
 
-def test_normal_uploaded_files_use_the_same_personal_boundary(roles):
+def test_normal_uploaded_files_use_the_same_personal_boundary(roles,isolated_file_reputation):
     client, _, headers, _ = roles
     result = client.post('/api/admin/downloads/scan-file',headers=headers['normal_user'],
         data={'device_id':'spoofed','device_name':'Spoofed'},files={'file':('private.txt',b'private file bytes')})

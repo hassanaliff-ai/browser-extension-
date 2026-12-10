@@ -90,6 +90,7 @@ def test_verified_migration_preserves_authentication_and_extension_api_queries(p
     engine,namespace,url=pg_engine
     source_client,source_app,headers,_=system
     result=scan(source_client)
+    assert source_client.get('/api/scans',headers=headers['hasan']).status_code==200
     counts=migrate_snapshot(source_app.state.engine,engine)
     assert counts['scans']==1 and counts['domains']==1 and counts['admin_sessions']>=2
     from alba_security.api import create_app
@@ -98,9 +99,20 @@ def test_verified_migration_preserves_authentication_and_extension_api_queries(p
     app=create_app(database_url=test_url.render_as_string(hide_password=False),
         admin_auth=directory.primary,additional_admins=[a for name,a in directory.accounts.items() if name!=directory.primary.username],
         ingest_token='isolated-postgres-ingest',alert_notifier=lambda **_:[])
+    from alba_security.admin_auth import AdminSession,_digest
+    token=headers['hasan']['Authorization'].removeprefix('Bearer ')
+    with Session(engine) as db:
+        retained=db.get(AdminSession,_digest(token))
+        assert retained is not None
+        assert retained.revoked_at is None
+        assert retained.expires_at>datetime.now(timezone.utc)
+    with app.state.session_factory() as db:
+        assert db.get(AdminSession,_digest(token)) is not None
+        assert app.state.admin_directory.actor(db,token)=='hasan'
     with TestClient(app) as client:
         response=client.get('/api/scans',headers=headers['hasan'])
-        assert response.status_code==200 and response.json()[0]['id']==result['id']
+        assert response.status_code==200, response.text
+        assert response.json()[0]['id']==result['id']
         assert client.get('/api/overview',headers=headers['hasan']).status_code==200
         assert client.get('/api/scans').status_code==401
     app.state.engine.dispose()

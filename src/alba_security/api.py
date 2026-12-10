@@ -237,11 +237,19 @@ def database_engine_options(database_url: str) -> dict:
     """Bound unavailable connections/locks without changing server-wide settings."""
     options: dict = {"pool_pre_ping": True}
     if database_url.startswith('postgresql'):
+        from sqlalchemy.engine import make_url
+        # Preserve operator-configured session settings such as search_path
+        # and timezone. Dropping them can silently select a different schema
+        # after a verified migration. Enforce bounded waits last.
+        configured = make_url(database_url).query.get('options', '')
+        if not isinstance(configured, str):
+            raise ValueError('Configure PostgreSQL session options once')
+        bounded = '-c statement_timeout=15000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000'
         options.update(pool_timeout=10, pool_recycle=1800)
         options['connect_args']={
             'application_name':'TestAPI', 'connect_timeout':5,
             'keepalives':1, 'keepalives_idle':30, 'keepalives_interval':10, 'keepalives_count':3,
-            'options':'-c statement_timeout=15000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000',
+            'options':' '.join(part for part in (configured.strip(), bounded) if part),
         }
     if database_url.startswith('sqlite'):
         options['connect_args']={'check_same_thread':False}
