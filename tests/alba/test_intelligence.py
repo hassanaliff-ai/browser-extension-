@@ -87,6 +87,49 @@ def test_bad_model_response_is_not_a_report(value):
     with pytest.raises(ReportGenerationError):write_narrative({},client=client,model='test-model')
 
 
+@pytest.mark.parametrize('summary',[
+    'Two assessments were complete; one was unknown. All assessments were complete.',
+    'Every recorded scan assessment is fully complete for this reporting period.',
+    'All checks are complete and the period contains three recorded scan events.',
+    '100% of the assessments were complete for the recorded reporting period.',
+    'All of the assessments have been completed for the recorded period.',
+    'جميع التقييمات مكتملة خلال فترة التقرير المسجلة.',
+])
+@pytest.mark.parametrize('coverage',[{'complete':2,'unknown':1},{'complete':2,'partial':1}])
+def test_report_rejects_blanket_completeness_when_recorded_coverage_has_gaps(summary,coverage):
+    client=model_fixture(summary=summary)
+    with pytest.raises(ReportGenerationError,match='no result was saved'):
+        write_narrative({'total_scans':3,'completeness_counts':coverage},client=client,model='test-model')
+
+
+def test_report_allows_complete_claim_when_all_recorded_assessments_are_complete():
+    client=model_fixture(summary='All assessments were complete. Three scan events and one open alert were recorded.')
+    result=write_narrative({'total_scans':3,'completeness_counts':{'complete':3}},client=client,model='test-model')
+    assert result['summary'].startswith('All assessments were complete.')
+
+
+def test_report_accepts_an_explicitly_negated_complete_claim_when_coverage_has_gaps():
+    summary='Not all assessments were complete. Two were complete and one remained unknown.'
+    result=write_narrative({'total_scans':3,'completeness_counts':{'complete':2,'unknown':1}},
+        client=model_fixture(summary=summary),model='test-model')
+    assert result['summary']==summary
+
+
+def test_local_report_retries_a_coverage_contradiction_without_mutating_facts():
+    client=model_fixture();client.provider_name='ollama'
+    def response(summary):
+        return SimpleNamespace(status='completed',output_text=json.dumps({
+            'summary':summary,'evidence_codes':[],'recommendation_codes':['investigate']}))
+    client.responses.create.side_effect=[
+        response('All assessments were complete for the three recorded scan events.'),
+        response('Three scan events were recorded: two complete assessments and one unknown assessment.')]
+    data={'total_scans':3,'completeness_counts':{'complete':2,'unknown':1}}
+    result=write_narrative(data,client=client,model='test-model')
+    assert 'one unknown assessment' in result['summary']
+    assert client.responses.create.call_count==2
+    assert data['completeness_counts']=={'complete':2,'unknown':1}
+
+
 def test_invented_evidence_and_private_links_are_rejected():
     for client in [model_fixture(codes=['invented_attack']),model_fixture(summary='Visit https://private.example/ to finish the investigation.')]:
         with pytest.raises(ReportGenerationError):write_narrative({},client=client,model='test-model')

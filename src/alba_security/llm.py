@@ -13,6 +13,17 @@ _ZERO_SCAN_CLAIM = re.compile(
     re.IGNORECASE,
 )
 
+# A schema-valid draft can still contradict recorded assessment coverage.
+# Catch explicit blanket-completeness claims before a report can be saved.
+_ALL_COMPLETE_CLAIM = re.compile(
+    r'\b(?:all|every)\s+(?:of\s+)?(?:the\s+)?(?:recorded\s+)?(?:scan\s+)?'
+    r'(?:assessments?|checks?|scans?)\s+(?:(?:were|was|are|is|have been|has been)\s+)?'
+    r'(?:fully\s+)?complet(?:e|ed)\b'
+    r'|\b100\s*%\s+(?:of\s+(?:the\s+)?(?:assessments|checks|scans)\s+(?:were|are)\s+)?complete\b'
+    r'|(?:جميع|كل)\s+(?:التقييمات|الفحوصات|عمليات الفحص)\s+(?:كانت\s+)?مكتملة',
+    re.IGNORECASE,
+)
+
 
 class Narrative(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -91,6 +102,9 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
         'Return one JSON object containing summary, evidence_codes, and recommendation_codes. Do not use markdown. Write 80–180 words in '+('Arabic' if language=='ar' else 'English')+'. Purpose: '+purpose+'.'
     )
     scan_total = data.get('total_scans')
+    coverage = data.get('completeness_counts', {})
+    incomplete = any(type(coverage.get(key)) is int and coverage[key] > 0
+                     for key in ('partial', 'unknown')) if isinstance(coverage, dict) else False
     if scan_total is not None:
         scan_instruction = (
             'When total_scans is zero, explicitly say no scans were recorded in the period; this does not mean the environment is safe. '
@@ -106,8 +120,10 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
             'Report alerts and saved explanations using their own supplied counts, including zero, even when no scans were recorded. '
             'finding_counts is recorded detection evidence. explanations_total counts optional saved AI summaries; '
             'zero summaries does not mean missing evidence, failed provider checks or reduced reliability of the risk verdict. '
-            'Do not discuss provider explanations, confidence, or instructions to retry checks in the summary. '
-            'If all assessments are complete, say they were complete; do not suggest scans were incomplete. '
+            'Do not discuss provider explanations, confidence, or instructions to retry checks in the summary. ' +
+            ('Some assessment coverage is partial or unknown. Preserve those counts; never say all assessments were complete. '
+             if incomplete else
+             'Describe assessment coverage only from completeness_counts. If all recorded assessments are complete, say they were complete. ') +
             'Unknown and partial counts describe coverage only when those counts are positive. '
             'Mention the number and status of alerts and the number of saved AI explanations. '
             'If machine_learning is provided and its status is not ready, say no ML assessment is available; '
@@ -134,6 +150,11 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
                 raise ValueError()
             if scan_total is not None and scan_total > 0 and _ZERO_SCAN_CLAIM.search(narrative.summary):
                 raise ValueError('Summary contradicts the recorded scan total')
+            complete_claims = (match for match in _ALL_COMPLETE_CLAIM.finditer(narrative.summary)
+                if not re.search(r'(?:\bnot|\bnever|ليست|ليس)\s+$',
+                                 narrative.summary[max(0,match.start()-20):match.start()],re.IGNORECASE))
+            if incomplete and next(complete_claims, None) is not None:
+                raise ValueError('Summary contradicts recorded incomplete assessments')
             source = getattr(client, 'provider_name', 'openai')
             source = source if isinstance(source, str) and source in {'openai', 'ollama'} else 'openai'
             return {**narrative.model_dump(), 'recommendations':[RECOMMENDATIONS[code][language=='ar'] for code in narrative.recommendation_codes], 'model':model,'source':source}
