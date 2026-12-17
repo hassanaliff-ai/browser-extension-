@@ -1,6 +1,7 @@
 """One explicit, bounded model boundary for security explanation and reporting."""
 import json
 import re
+import logging
 from pydantic import BaseModel, ConfigDict, Field
 from alba_security.reports import ReportConfigurationError, ReportGenerationError
 
@@ -136,13 +137,16 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
         )
     attempts = 2 if getattr(client, 'provider_name', None) == 'ollama' else 1
     for attempt in range(attempts):
+        phase = "provider"
         try:
             response = client.responses.create(model=model, instructions=instructions,
                 input=json.dumps({'data':data,'allowed_evidence_codes':list(evidence_codes),'recommendation_choices':{code:RECOMMENDATIONS[code][language=='ar'] for code in choices}},ensure_ascii=False),
                 text={'format':{'type':'json_schema','name':'security_narrative','strict':True,'schema':schema}},
                 max_output_tokens=900, store=False)
+            phase = 'incomplete_response'
             if getattr(response, 'status', 'completed') != 'completed':
                 raise ValueError()
+            phase = 'response_validation'
             narrative = Narrative.model_validate_json(response.output_text)
             if (evidence_codes and not narrative.evidence_codes) or any(code not in evidence_codes for code in narrative.evidence_codes) or any(code not in choices for code in narrative.recommendation_codes):
                 raise ValueError()
@@ -160,7 +164,11 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
             return {**narrative.model_dump(), 'recommendations':[RECOMMENDATIONS[code][language=='ar'] for code in narrative.recommendation_codes], 'model':model,'source':source}
         except ReportGenerationError:
             raise
-        except Exception:
+        except Exception as error:
             if attempt + 1 < attempts:
                 continue
-            raise ReportGenerationError('The LLM did not return a valid evidence-based summary; no result was saved') from None
+            from alba_security.model_errors import safe_generation_failure
+            code, message = safe_generation_failure(error, phase=phase)
+            # Never log the exception, provider body, request, prompt or credentials.
+            logging.getLogger(__name__).warning('AI generation failed: %s', code)
+            raise ReportGenerationError(f'{message} [{code}]; no result was saved') from None
