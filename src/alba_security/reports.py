@@ -164,14 +164,14 @@ def generate_monthly_report(
     from alba_security.model_provider import configured_model, create_model_client
     model = model or configured_model()
     if not model:
-        raise ReportConfigurationError("A report model is required (OPENAI_MODEL or OLLAMA_MODEL)")
+        raise ReportConfigurationError("A report model is required (OPENAI_MODEL, GEMINI_MODEL or OLLAMA_MODEL)")
     if llm_client is None:
         llm_client, model = create_model_client(api_key=api_key, model=model)
     source = getattr(llm_client, 'provider_name', 'openai')
-    source = source if isinstance(source, str) and source in {'openai', 'ollama'} else 'openai'
+    source = source if isinstance(source, str) and source in {'openai', 'ollama', 'gemini'} else 'openai'
 
     try:
-        if source == 'ollama':
+        if source in {'ollama', 'gemini'}:
             from alba_security.intelligence import aggregate_period
             from alba_security.llm import write_narrative
             start, end = _month_bounds(year, month)

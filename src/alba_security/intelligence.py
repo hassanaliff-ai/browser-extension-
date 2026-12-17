@@ -228,7 +228,10 @@ def install_intelligence(app, session_scope, require_actor, directory):
                     raise HTTPException(422,'The selected file must match the scanned SHA-256')
                 context=extract_text(data,payload.content_type)
                 scope='selected_text_file'
-            digest=hashlib.sha256(json.dumps(context,sort_keys=True).encode()).hexdigest()
+            provider=getattr(client,'provider_name','openai')
+            provider=provider if isinstance(provider,str) and provider in {'openai','ollama','gemini'} else 'openai'
+            cache_context={'content':context,'provider':provider,'model':model}
+            digest=hashlib.sha256(json.dumps(cache_context,sort_keys=True).encode()).hexdigest()
             existing=db.scalar(select(ExplanationRecord).where(ExplanationRecord.scan_id==scan_id,ExplanationRecord.language==payload.language,ExplanationRecord.context_digest==digest))
             if existing:
                 return explanation_data(existing)

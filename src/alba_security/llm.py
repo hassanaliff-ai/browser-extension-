@@ -80,7 +80,7 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
     from alba_security.model_provider import configured_model
     model = model or configured_model()
     if not model:
-        raise ReportConfigurationError('A report model is required (OPENAI_MODEL or OLLAMA_MODEL)')
+        raise ReportConfigurationError('A report model is required (OPENAI_MODEL, GEMINI_MODEL or OLLAMA_MODEL)')
     schema = {'type':'object','properties':{
         'summary':{'type':'string','minLength':20,'maxLength':2400}, 'evidence_codes':{'type':'array','items':{'type':'string', **({'enum':list(evidence_codes)} if evidence_codes else {})}, 'minItems':1 if evidence_codes else 0, 'maxItems':min(len(evidence_codes),30)},
         'recommendation_codes':{'type':'array','minItems':1,'maxItems':3,'items':{'type':'string','enum':choices}},
@@ -160,7 +160,7 @@ def write_narrative(data: dict, *, language='en', purpose='scan explanation', cl
             if incomplete and next(complete_claims, None) is not None:
                 raise ValueError('Summary contradicts recorded incomplete assessments')
             source = getattr(client, 'provider_name', 'openai')
-            source = source if isinstance(source, str) and source in {'openai', 'ollama'} else 'openai'
+            source = source if isinstance(source, str) and source in {'openai', 'ollama', 'gemini'} else 'openai'
             return {**narrative.model_dump(), 'recommendations':[RECOMMENDATIONS[code][language=='ar'] for code in narrative.recommendation_codes], 'model':model,'source':source}
         except ReportGenerationError:
             raise

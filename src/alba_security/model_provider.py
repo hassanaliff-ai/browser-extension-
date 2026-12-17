@@ -12,7 +12,8 @@ LOCAL_ORIGIN = "http://127.0.0.1:11434"
 
 def configured_model():
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
-    return os.getenv("OLLAMA_MODEL") if provider == "ollama" else os.getenv("OPENAI_MODEL")
+    name = {"ollama": "OLLAMA_MODEL", "gemini": "GEMINI_MODEL"}.get(provider, "OPENAI_MODEL")
+    return os.getenv(name)
 
 
 class LocalModelClient:
@@ -69,13 +70,19 @@ class LocalModelClient:
 def create_model_client(*, api_key=None, model=None):
     from alba_security.reports import ReportConfigurationError
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
-    if provider not in {"openai", "ollama"}:
-        raise ReportConfigurationError("LLM_PROVIDER must be openai or ollama")
+    if provider not in {"openai", "ollama", "gemini"}:
+        raise ReportConfigurationError("LLM_PROVIDER must be openai, ollama or gemini")
     model = model or configured_model()
     if provider == "ollama":
         if not model or "cloud" in model.lower():
             raise ReportConfigurationError("OLLAMA_MODEL must name an installed local report model")
         return LocalModelClient(), model
+    if provider == "gemini":
+        from alba_security.gemini_provider import GeminiModelClient
+        key = api_key or os.getenv("GEMINI_API_KEY")
+        if not key or not key.strip() or not model:
+            raise ReportConfigurationError("GEMINI_API_KEY and GEMINI_MODEL are required for live Gemini analysis")
+        return GeminiModelClient(key), model
     key = api_key or os.getenv("OPENAI_API_KEY")
     if not key or not model:
         raise ReportConfigurationError("OPENAI_API_KEY and OPENAI_MODEL are required for live LLM analysis")
