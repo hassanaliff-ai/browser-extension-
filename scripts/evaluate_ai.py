@@ -60,7 +60,7 @@ for c in cases:
  report={'completed_at':datetime.now(timezone.utc).isoformat(),'model':model,'provider':os.getenv('LLM_PROVIDER','openai'),'fixture_sha256':hashlib.sha256(fixed.read_bytes()).hexdigest(),'source_sha256':hashlib.sha256((source/'src/alba_security/llm.py').read_bytes()).hexdigest(),'results':results,'review_complete':False,'limits':fixture['scope']}
  (out/'results.json').write_text(json.dumps(report,indent=2),encoding='utf8')
  print(c['id'],row['generation'],flush=True)
-with (out/'review.csv').open('w',newline='',encoding='utf8-sig') as stream:
+with (out/'review.csv').open('w',newline='',encoding='utf-8-sig') as stream:
  writer=csv.writer(stream);writer.writerow(['case','generation',*criteria,'reviewer_comment'])
  for row in results:writer.writerow([row['id'],row['generation'],*['']*6])
 print('Generated outputs saved for review. No accuracy pass rate has been claimed. Review every row against the frozen rubric before reporting a result.')

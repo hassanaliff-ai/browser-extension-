@@ -9,3 +9,9 @@ With optional content sharing off, the existing evidence-only path sends no page
 Configure the provider only after the new source revision is deployed. A new deployment is required for saved environment values. Automatic statistical reports remain statistical; manual AI reports use the selected provider and retain Gemini provenance.
 
 The 30-case synthetic kit is a separate direct-model evaluation. Do not create production scans for its synthetic cases. A real signed-in example.com scan/explanation with content sharing off must separately verify explanation persistence and unchanged score/severity. Local mocked regression tests are not live provider-quality results.
+
+## One-off 30-case evaluation after approval
+
+The normal build command is pip install -r requirements.txt. For one approved evaluation build only, append && python scripts/run_ai_evaluation_build.py --run-live --interval-seconds 15. The wrapper executes the supplied evaluate_ai.py in the backend environment, paces the original 30 attempts, and prints only allowlisted synthetic result files as checksummed chunks. It never creates scan records. Failed cases are not retried or replaced. Restore the original build command after collecting the results. The wrapper's default mode only prepares fixtures and makes no model calls. Automated/assistant review is not a human sign-off; human review required by the kit must be identified honestly.
+
+Kit correction: the supplied runner used the invalid CSV encoding name utf8-sig. This copy changes it to utf-8-sig only; all 30 synthetic cases, criteria, attempt counts and model-call logic remain unchanged.
