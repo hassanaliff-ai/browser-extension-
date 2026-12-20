@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from alba_security.models import Base, Scan, Alert, PersonalScan, new_id, utc_now
 from alba_security.content_reader import ContentReadError, extract_text, read_public_page, public_url
-from alba_security.llm import write_narrative, client_from_environment
+from alba_security.llm import GEMINI_SCAN_EXPLANATION_VERSION, write_narrative, client_from_environment
 from alba_security.reports import ReportConfigurationError, ReportGenerationError, _month_bounds
 from alba_security.risk import risk_policy
 
@@ -231,6 +231,8 @@ def install_intelligence(app, session_scope, require_actor, directory):
             provider=getattr(client,'provider_name','openai')
             provider=provider if isinstance(provider,str) and provider in {'openai','ollama','gemini'} else 'openai'
             cache_context={'content':context,'provider':provider,'model':model}
+            if provider == 'gemini':
+                cache_context['format_version'] = GEMINI_SCAN_EXPLANATION_VERSION
             digest=hashlib.sha256(json.dumps(cache_context,sort_keys=True).encode()).hexdigest()
             existing=db.scalar(select(ExplanationRecord).where(ExplanationRecord.scan_id==scan_id,ExplanationRecord.language==payload.language,ExplanationRecord.context_digest==digest))
             if existing:

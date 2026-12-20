@@ -24,7 +24,12 @@ def transport(monkeypatch, *, reason='STOP', content=None, status=200, extra=Non
         calls.append((request,json.loads(request.content)))
         if failure: raise failure('private',request=request)
         if raw is not None: return httpx.Response(status,content=raw)
-        narrative=content or json.dumps({'summary':'The recorded Low score is zero. No confirmed findings were supplied, but Low does not guarantee safety. Review any unavailable checks before trusting the destination.', 'evidence_codes':[], 'recommendation_codes':['verify_source']})
+        fields = calls[-1][1]['generationConfig']['responseJsonSchema']['properties']
+        narrative = content or json.dumps(
+            {'recommendation_codes': ['verify_source']} if 'summary' not in fields else
+            {'summary': 'The recorded Low score is zero. No confirmed findings were supplied. Verify the source independently.',
+             'evidence_codes': [], 'recommendation_codes': ['verify_source']}
+        )
         parts=[{'text':narrative}]
         if extra: parts.append(extra)
         return httpx.Response(status,json={'candidates':[{'finishReason':reason,'content':{'parts':parts}}]})
@@ -48,7 +53,9 @@ def test_gemini_preserves_evidence_and_only_uses_fixed_provider(gemini,monkeypat
     assert 'tools' not in body and 'cachedContent' not in body
     assert body['generationConfig']['responseMimeType']=='application/json'
     assert body['generationConfig']['responseJsonSchema']['additionalProperties'] is False
-    assert body['generationConfig']['maxOutputTokens']==900
+    assert body['generationConfig']['maxOutputTokens']==192
+    assert result['evidence_codes'] == []
+    assert '0/100' in result['summary'] and 'complete' in result['summary']
     assert body['generationConfig']['thinkingConfig']=={'thinkingLevel':'MINIMAL'}
 
 
@@ -119,7 +126,7 @@ from tests.alba.test_governance import system, scan  # noqa: E402,F401
 
 def test_authenticated_explanation_persists_and_keeps_score_without_optional_content(system,gemini,monkeypatch):
     from unittest.mock import Mock
-    calls=transport(monkeypatch,content=json.dumps({'summary':'The stored Critical severity and score are unchanged. A malicious URL finding was recorded. Avoid the destination and investigate the original provider evidence.', 'evidence_codes':['malicious_url'], 'recommendation_codes':['avoid_site','investigate']}))
+    calls=transport(monkeypatch,content=json.dumps({'recommendation_codes':['avoid_site','investigate']}))
     page=Mock(side_effect=AssertionError('Optional page must not be fetched'))
     file=Mock(side_effect=AssertionError('Optional file must not be read'))
     monkeypatch.setattr('alba_security.intelligence.read_public_page',page)
@@ -148,3 +155,30 @@ def test_authenticated_explanation_persists_and_keeps_score_without_optional_con
     assert changed.status_code==200,changed.text
     assert changed.json()['id']!=result['id']
     assert changed.json()['model']=='gemini-another-test-model' and len(calls)==2
+
+
+def test_gemini_scan_summary_uses_only_recorded_coverage_and_findings(gemini, monkeypatch):
+    calls = transport(monkeypatch, content=json.dumps({'recommendation_codes': ['retry_unknown']}))
+    data = {
+        'scan': {'target_kind': 'hash', 'score': None, 'severity': 'Unknown',
+                 'completeness': 'unknown', 'unknown_codes': ['reputation']},
+        'content_context': {'scope': 'selected_text_file', 'text': 'token=SEEDED_SECRET Unverified notes'},
+    }
+    before = copy.deepcopy(data)
+    answer = write_narrative(data)
+    assert data == before
+    assert 'file hash assessment is Unknown' in answer['summary']
+    assert 'score is unavailable' in answer['summary']
+    assert 'Unavailable checks: Reputation lookup.' in answer['summary']
+    assert 'SEEDED_SECRET' not in json.dumps(calls[0][1])
+    assert 'selected_text_file' not in answer['summary']
+    assert 'sandbox' not in answer['summary']
+
+
+def test_gemini_rejects_free_text_claims_in_scan_advice(gemini, monkeypatch):
+    transport(monkeypatch, content=json.dumps({
+        'recommendation_codes': ['verify_source'],
+        'summary': 'Fabricated findings that do not belong in the output.',
+    }))
+    with pytest.raises(ReportGenerationError):
+        write_narrative({'scan': {'target_kind': 'url', 'severity': 'Low', 'completeness': 'complete'}})
