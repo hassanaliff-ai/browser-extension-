@@ -21,8 +21,9 @@ Extension 0.8.73 separates account validity, browser sign-in and website approva
 - The console footer shows the current device date and time in the selected
   time zone and refreshes automatically. Historical evidence retains its original
   recorded timestamp; changing the clock display does not rewrite records.
-- Managers, administrators and the head can release a reviewed threat block
-  after its latest investigation is resolved, or reactivate a released block.
+- Managers, administrators and the head can remove an active threat block
+  directly from its row, or reactivate a released block. Resolving the linked
+  investigation first is not required; its status remains unchanged.
   Each change requires a reason, confirmation and the current revision. Source
   scan evidence and the audit trail are retained. New high-risk evidence blocks
   the destination again. Normal users cannot change blocks.

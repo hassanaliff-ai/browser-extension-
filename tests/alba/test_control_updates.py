@@ -33,12 +33,17 @@ def test_manager_cannot_set_expiry_during_approval_but_can_approve_without_it(ro
 
 @pytest.mark.parametrize('role',['manager','administrator','head_administrator'])
 def test_operators_can_release_and_reactivate_but_not_erase_evidence(roles,role):
- client,app,h,_=roles;block=submit(client)['containment'];investigate(client,h['head_administrator'],block)
+ client,app,h,_=roles;block=submit(client)['containment']
  path='/api/threat-blocks/'+block['id']
  body={'expected_revision':block['revision'],'confirmed':True,'reason':'Completed review supports this controlled block change'}
  released=client.post(path+'/release',headers=h[role],json=body)
  assert released.status_code==200,released.text
  assert not released.json()['active']
+ assert client.get('/api/cases/'+block['case_id'],headers=h[role]).json()['status']=='open'
+ with app.state.session_factory() as db:
+  event=db.scalar(select(GovernanceAudit).where(GovernanceAudit.reference==block['id'],GovernanceAudit.action=='released'))
+  assert event.actor==role if role!='head_administrator' else event.actor=='hasan'
+  assert event.details['reason']==body['reason'] and event.details['direct_release'] is True
  body['expected_revision']=released.json()['revision']
  blocked=client.post(path+'/reactivate',headers=h[role],json=body)
  assert blocked.status_code==200,blocked.text
@@ -50,6 +55,14 @@ def test_normal_user_cannot_change_any_block(roles):
  for action in ['release','reactivate']:
   assert client.post('/api/threat-blocks/'+block['id']+'/'+action,headers=h['normal_user'],json={
    'expected_revision':block['revision'],'confirmed':True,'reason':REASON}).status_code==403
+
+@pytest.mark.parametrize('changes',[{'reason':''},{'reason':'short'},{'confirmed':False},{'confirmed':'true'},{'confirmed':1}])
+def test_direct_release_rejects_missing_reason_or_non_boolean_confirmation(system,changes):
+ client,_,h,_=system;block=submit(client)['containment']
+ body={'expected_revision':block['revision'],'confirmed':True,'reason':REASON,**changes}
+ response=client.post('/api/threat-blocks/'+block['id']+'/release',headers=h['hasan'],json=body)
+ assert response.status_code==422,response.text
+ assert client.get('/api/threat-blocks',headers=h['hasan']).json()[0]['active']
 
 def test_no_timeout_session_still_supports_sign_out(roles):
  client,app,h,_=roles

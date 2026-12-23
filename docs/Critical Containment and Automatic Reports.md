@@ -2,7 +2,7 @@
 
 Version 0.8.16 keeps every Critical result visible as an open alert, creates an active threat-block entry and a linked incident case, and commits these records together with the scan evidence and personal history. Critical alerts and notification delivery cannot be suppressed by a URL/domain exception. High-severity containment also remains enabled. Chrome installs persistent rules immediately when it receives a Critical URL result, removes conflicting visit grants, and redirects matching open tabs to the blocked screen. Downloaded files are denied by fingerprint and shown in the threat blocklist; the extension cannot quarantine files or stop programs at the operating-system level.
 
-Incident cases appear in **Incident cases** and can be opened from the alert/blocklist. Removing a case does not release its threat block. A resolved linked investigation, explicit confirmation and an audited release remain required to release a block.
+Incident cases appear in **Incident cases** and can be opened from the alert/blocklist. Removing a case does not release its threat block. Managers, administrators and the head can remove the block directly from its blocklist row with a reason and confirmation. The release is audited and does not change investigation status.
 
 Two native Windows tasks are installed:
 

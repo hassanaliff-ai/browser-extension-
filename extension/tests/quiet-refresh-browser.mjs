@@ -28,7 +28,8 @@ try{
  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());
  await page.addInitScript(()=>{
   window.testReads=0;window.testDelay=0;window.testFailure=false;window.testTotal=5;
-  window.testProfile={username:'fixture-admin',display_name:'Fixture admin',role:'head_administrator',role_label:'Head of Administrator',can_manage_accounts:true,approvable_roles:['normal_user','manager','administrator'],views:['Overview','Scan history','Alerts','Downloaded-file checks','Accounts','My account','My file history']};
+  window.testProfile={username:'fixture-admin',display_name:'Fixture admin',role:'head_administrator',role_label:'Head of Administrator',can_manage_accounts:true,approvable_roles:['normal_user','manager','administrator'],views:['Overview','Scan history','Alerts','Downloaded-file checks','Accounts','Threat blocklist','My account','My file history']};
+  window.testBlock={id:'host:'+'a'.repeat(64),target_display:'blocked.example',kind:'host',severity:'High',active:true,revision:3,case_id:'case-open',case_status:'open'};
   window.testRows=Array.from({length:100},(_,i)=>({id:'scan-'+i,target_display:(i%2?'alpha':'beta')+'-'+i+'.example',target_kind:'url',severity:'Low',score:0,completeness:'complete',created_at:new Date().toISOString()}));
   const sockets=[];
   window.WebSocket=class{constructor(){sockets.push(this);setTimeout(()=>this.onopen?.(),0);}send(){queueMicrotask(()=>this.onmessage?.({data:'{"type":"ready","protocol":1}'}));}close(){}};
@@ -41,6 +42,10 @@ try{
    if(message.type==='API'){
     window.testReads++;if(window.testDelay)await new Promise(resolve=>setTimeout(resolve,window.testDelay));
     if(window.testFailure)throw Error('Isolated unavailable service');
+    if(message.path==='/api/threat-blocks')return [structuredClone(window.testBlock)];
+    if(message.path==='/api/threat-blocks/'+window.testBlock.id+'/release'){
+     window.releaseCommand=message.body;window.testBlock.active=false;window.testBlock.revision++;return structuredClone(window.testBlock);
+    }
     if(message.path==='/api/overview')return {total_scans:window.testTotal,high_risk:0,pending_alerts:0,devices:1,extensions:1,daily_activity:[],severity_counts:{Low:window.testTotal},recent_events:[]};
     if(['/api/scans','/api/my/scans'].includes(message.path))return structuredClone(window.testRows);
     if(message.path==='/api/alerts')return [{id:'alert-1',message:'Fixture alert',severity:'High',status:'open',created_at:new Date().toISOString()}];
@@ -79,6 +84,16 @@ try{
  await page.evaluate(()=>{window.openDialog=document.querySelector('dialog[open]');window.testPush();});await page.waitForTimeout(150);
  assert(await page.evaluate(()=>window.openDialog===document.querySelector('dialog[open]')&&window.openDialog.querySelector('[name="reason"]').value==='Keep my review notes while the live update arrives'));record('An open decision dialog and its draft remain intact');
  await page.locator('dialog[open]').press('Escape');await page.locator('[data-nav-group="Monitor"] > summary').click();await page.locator('[data-view="overview"]').click();await page.locator('.metrics').waitFor();
+ await page.locator('[data-nav-group="Investigate"] > summary').click();await page.locator('[data-view="blocks"]').click();
+ await page.locator('summary').filter({hasText:'Remove block'}).click();await page.locator('dialog[open]').waitFor();
+ await page.locator('dialog[open] [name="reason"]').fill('Reviewed destination and approved direct removal');
+ await page.locator('dialog[open] button[type="submit"]').click();
+ assert.equal(await page.evaluate(()=>window.releaseCommand),undefined);record('Direct block removal requires confirmation before submitting');
+ await page.locator('dialog[open] [name="confirmed"]').check();await page.locator('dialog[open] button[type="submit"]').click();
+ await page.getByText('released',{exact:true}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.releaseCommand),{reason:'Reviewed destination and approved direct removal',confirmed:true,expected_revision:3});
+ assert.equal(await page.evaluate(()=>window.testBlock.case_status),'open');record('Row removal sends reason, confirmation and revision while the investigation remains open');
+ await page.locator('[data-nav-group="Monitor"] > summary').click();await page.locator('[data-view="overview"]').click();await page.locator('.metrics').waitFor();
  await page.evaluate(()=>{window.testProfile=null;window.testPush();});await page.locator('[data-form="login"]').waitFor();
  assert.equal(await page.locator('.metrics').count(),0);record('Revoked sign-in still removes the protected workspace');
  assert.deepEqual(errors,[]);record('No uncaught browser errors');

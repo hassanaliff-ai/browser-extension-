@@ -1,4 +1,4 @@
-"""Containment precedes whitelist grants and requires an investigated, audited release."""
+"""Containment precedes whitelist grants and requires an explicit, audited release."""
 from sqlalchemy import select
 from alba_security.threat_blocks import ThreatBlock, block_identity
 from test_governance import system as sqlite_system, INGEST, SECRET
@@ -92,17 +92,16 @@ def test_hostname_block_covers_protocol_port_and_other_paths(system):
     assert not client.post('/api/access/check',headers=headers['hasan'],json={'target':'https://danger.example.evil/'}).json().get('threat_blocked')
 
 
-def test_release_requires_confirmation_and_resolved_latest_case(system):
+def test_direct_release_requires_confirmation_and_preserves_open_case(system):
     client, _, headers, _ = system
     block=submit(client)['containment']; path='/api/threat-blocks/'+block['id']+'/release'
     body={'confirmed':False,'expected_revision':block['revision'],'reason':'Reviewed source evidence and release rationale'}
     assert client.post(path,headers=headers['hasan'],json=body).status_code==422
     body['confirmed']=True
-    assert client.post(path,headers=headers['hasan'],json=body).status_code==409
-    investigate(client,headers['hasan'],block)
     response=client.post(path,headers=headers['hasan'],json=body)
     assert response.status_code==200, response.text
     assert not response.json()['active']
+    assert client.get('/api/cases/'+block['case_id'],headers=headers['hasan']).json()['status']=='open'
 
 
 def test_resolving_case_does_not_implicitly_release_block(system):

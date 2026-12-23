@@ -30,7 +30,8 @@ def test_removing_active_incident_preserves_block_scan_and_audit(system):
         assert db.scalar(select(CaseNote.id).where(CaseNote.case_id==row['id'])) is None
         assert db.scalar(select(GovernanceAudit.id).where(GovernanceAudit.reference==row['id'],GovernanceAudit.action=='removed'))
     release=client.post('/api/threat-blocks/'+result['containment']['id']+'/release',headers=h,json=command(result['containment']))
-    assert release.status_code==409
+    assert release.status_code==200
+    assert not release.json()['active']
     recreated=client.post('/api/cases',headers=h,json={'scan_id':result['id'],'title':'Reopened containment investigation','assignee':'hasan'})
     assert recreated.status_code==201 and recreated.json()['id']!=row['id']
 

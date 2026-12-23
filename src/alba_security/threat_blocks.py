@@ -127,20 +127,20 @@ def install_threat_blocks(app, session_scope, require_actor):
     @app.post('/api/threat-blocks/{block_id}/release')
     def release(block_id: str, body: Release, actor: str = Actor, db: Session = DB):
         if not body.confirmed:
-            raise HTTPException(422, 'Confirm the investigation supports releasing this threat block')
+            raise HTTPException(422, 'Confirm that this threat block should be removed')
         row = db.get(ThreatBlock, block_id)
         if not row:
             raise HTTPException(404, 'Threat block not found')
-        case = db.scalar(select(IncidentCase).where(IncidentCase.scan_id == row.scan_id, IncidentCase.status == 'resolved'))
-        if not case:
-            raise HTTPException(409, 'Resolve the latest linked investigation before releasing its block')
+        case = db.scalar(select(IncidentCase).where(IncidentCase.scan_id == row.scan_id).order_by(IncidentCase.created_at))
         changed = db.execute(update(ThreatBlock).where(ThreatBlock.id == block_id,
             ThreatBlock.revision == body.expected_revision, ThreatBlock.active.is_(True)).values(
                 active=False, revision=ThreatBlock.revision + 1, updated_at=utc_now()))
         if changed.rowcount != 1:
             db.rollback()
             raise HTTPException(409, 'Threat evidence changed; refresh before releasing')
-        audit(db, 'containment', block_id, actor, 'released', reason=body.reason, case_id=case.id)
+        audit(db, 'containment', block_id, actor, 'released', reason=body.reason,
+              scan_id=row.scan_id, case_id=case.id if case else None,
+              case_status=case.status if case else None, direct_release=True)
         db.commit()
         db.refresh(row)
         return block_record(row, db)
