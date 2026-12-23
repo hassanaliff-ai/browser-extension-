@@ -25,8 +25,8 @@ export function createLiveUpdates({ticket,onChange,onStatus,onDenied,WebSocketCl
      if(typeof event.data!=='string'||event.data.length>1024)throw new Error();
      const message=JSON.parse(event.data);
      clearTimer(authTimer);authTimer=setTimer(()=>{if(socket===ws){dispose();retry(g);}},25000);
-     if(message.type==='ready'&&message.protocol===1){attempt=0;pending=true;status('Live updates waiting');flush();}
-     else if(message.type==='changed'){pending=true;status('Live updates waiting');flush();}
+     if(message.type==='ready'&&message.protocol===1){attempt=0;pending=true;status('Live updates');flush();}
+     else if(message.type==='changed'){pending=true;flush();}
      else if(message.type!=='heartbeat'){dispose();retry(g);}
     }catch{dispose();retry(g);}
    };
@@ -35,5 +35,6 @@ export function createLiveUpdates({ticket,onChange,onStatus,onDenied,WebSocketCl
   }catch{retry(g);}
  }
  return {start(){if(active)return;active=true;attempt=0;generation++;status('Connecting live updates');void connect(generation);},
-  stop(){active=false;generation++;pending=false;clearTimer(timer);dispose();status('Periodic updates');},flush};
+  stop(){active=false;generation++;pending=false;clearTimer(timer);dispose();status('Periodic updates');},
+  defer(){if(active)pending=true;},flush};
 }

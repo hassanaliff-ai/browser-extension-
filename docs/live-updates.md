@@ -1,4 +1,26 @@
-# Live console updates — ExtSecure 0.8.72
+# Live console updates — ExtSecure 0.8.74
+
+## Quiet background updates (0.8.74)
+
+Automatic updates fetch authorised data before changing the screen and patch
+only changed content. They do not rebuild the navigation, show a loading
+skeleton, restart the entrance animation or move focus. Search, chart filters,
+caret selection, expanded details and the current reading position survive.
+Unchanged responses cause no content mutations.
+
+Updates wait while a visible form is dirty, a form control owns focus, a review
+dialog is open or text is selected. Late responses cannot overwrite a newer
+view or selection. Failed background reads leave the last content visible and
+are retried; authentication revocation still removes protected content. Manual
+navigation and explicit Refresh retain their normal loading behaviour.
+
+Validation: the Node suite covers snapshot reads and stale-response identities;
+`node extension/tests/quiet-refresh-browser.mjs` uses isolated headless Chrome
+and fixture data to check nine presentation, editing and revocation conditions.
+Install Playwright and Chrome, or set EXTSECURE_PLAYWRIGHT_MODULE to the module
+location. These checks make no production requests.
+
+## Original integration
 
 Base: upstream 585152e06a014742236aab7f3fb1f07cbf72b202, 10 December 2026.
 

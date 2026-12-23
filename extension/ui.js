@@ -1,4 +1,5 @@
 import {createLiveUpdates} from './live-updates.js';
+import {QUIET_PATHS,sameAccess,refreshStamp,readQuietSnapshot,patchQuietContent} from './quiet-refresh.js';
 import {severityChart,countSeverities,filterScanRecords} from './severity-chart.js';
 import {riskPanel} from './risk-panel.js';
 import {providerPanel,providerSummary,incidentRulesPanel} from './provider-panel.js';
@@ -38,7 +39,7 @@ import {escapeHtml as esc,SEVERITIES,roleCanWrite,completedMonth,reportPeriod,ha
 
 import {send,isExtension,previewNotice,inventoryCompatibility,workerUpdateError,restartExtension} from './transport.js';
 
-import {TABLE_SIZES,LANGUAGES,TIME_ZONES,setPreferences,getPreferences,formatDate,formatNumber,translate,observeLocalization} from './locale.js';
+import {TABLE_SIZES,LANGUAGES,TIME_ZONES,setPreferences,getPreferences,formatDate,formatNumber,translate,observeLocalization,localize} from './locale.js';
 
 
 
@@ -49,17 +50,56 @@ const app=document.querySelector('#app');
 let state={},view='',authMode='login',qr='',manualSecret='',pageData={},selected='',period=completedMonth(),scanResult=null,requestSequence=0,busy=false,loading=false,queuedView='';
 
 let extensionDevice='',extensionRemoved=false,renderedView='';
-let liveLabel='Periodic updates',liveRefreshing=false;
+let liveLabel='Periodic updates',liveRefreshing=false,quietRetry=false,quietReadCache=null,lastQuietFingerprint='';
 const liveViews=new Set(['overview','alerts','findings','history','myhistory','accounts','access']);
-function safeToRefresh(){return !document.hidden&&!popup&&!busy&&!loading&&!liveRefreshing&&!!state.profile&&!app.querySelector('dialog[open]')&&![...app.querySelectorAll('form[data-dirty="true"]')].some(f=>f.getClientRects().length>0)&&!document.activeElement?.closest('form');}
+function quietReady(){return !document.hidden&&!popup&&!busy&&!loading&&!!state.profile&&!document.querySelector('dialog[open]')&&![...app.querySelectorAll('form[data-dirty="true"]')].some(f=>f.getClientRects().length>0)&&!document.activeElement?.closest('form')&&document.getSelection?.()?.isCollapsed!==false;}
+function safeToRefresh(){return !liveRefreshing&&quietReady();}
 function liveCanRefresh(){return liveViews.has(view)&&safeToRefresh();}
 const liveUpdates=createLiveUpdates({
  ticket:()=>send({type:'LIVE_TICKET'}),canRefresh:liveCanRefresh,
  onDenied:()=>{void (async()=>{try{state=await send({type:'STATE'});if(!state.profile){liveUpdates.stop();await renderAuth();}}catch(error){if([401,403].includes(error.status)){state={};liveUpdates.stop();await renderAuth();}}})();},
- onStatus:label=>{liveLabel=label;for(const node of app.querySelectorAll('[data-live-updates]'))node.textContent=label;},
+ onStatus:label=>{if(liveLabel===label)return;liveLabel=label;for(const node of app.querySelectorAll('[data-live-updates]'))if(node.textContent!==label)node.textContent=label;},
  onChange:()=>void refreshLiveData()
 });
-async function refreshLiveData(){if(liveRefreshing)return;liveRefreshing=true;try{state=await send({type:'STATE'});await renderView();}catch(error){liveUpdates.stop();if([401,403].includes(error.status)){state={};await renderAuth();}}finally{liveRefreshing=false;liveUpdates.flush();}}
+function currentRefreshStamp(){return refreshStamp(view,requestSequence,selected,extensionDevice,state.profile?.username);}
+async function refreshLiveData(){
+ if(!safeToRefresh()||!QUIET_PATHS[view])return;
+ liveRefreshing=true;
+ const stamp=currentRefreshStamp(),targetView=view;
+ try{
+  const snapshot=await readQuietSnapshot(targetView,{
+   readState:()=>send({type:'STATE'}),read:path=>send({type:'API',path:'/api/'+path}),
+   readHealth:()=>send({type:'HEALTH'}).catch(()=>({status:'offline'}))
+  });
+  if(stamp!==currentRefreshStamp())return;
+  if(!snapshot.state.profile){liveUpdates.stop();state={};await renderAuth();return;}
+  if(!sameAccess(state.profile,snapshot.state.profile)){state=snapshot.state;await renderView();return;}
+  if(!quietReady()){quietRetry=true;liveUpdates.defer();return;}
+  if(snapshot.fingerprint===lastQuietFingerprint){quietRetry=false;return;}
+  const saved={state,pageData,selected,extensionDevice};let html,next;
+  // Only resolved, pre-fetched reads are available while rendering. No browser
+  // event can interleave a network wait with these temporary renderer globals.
+  try{
+   quietReadCache=snapshot;state=snapshot.state;
+   html=await renderers[targetView]();next={pageData,selected,extensionDevice};
+  }finally{state=saved.state;pageData=saved.pageData;selected=saved.selected;extensionDevice=saved.extensionDevice;quietReadCache=null;}
+  if(stamp!==currentRefreshStamp())return;
+  if(!quietReady()){quietRetry=true;liveUpdates.defer();return;}
+  if((selected&&next.selected!==selected)||(extensionDevice&&next.extensionDevice!==extensionDevice)){quietRetry=true;return;}
+  const result=patchQuietContent(app.querySelector('#content'),html,{prepare:fragment=>{
+   if(['history','myhistory'].includes(targetView))updateScanCharts(fragment,next.pageData,app);
+   else if(targetView==='findings'){
+    const query=app.querySelector('#filter')?.value??'',records=fragment.querySelector('#records-table');
+    if(query&&records){const result=filterRecords(records,query),count=fragment.querySelector('#filter-count'),empty=fragment.querySelector('#filter-empty');if(count)count.textContent=number(result.visible)+' / '+number(result.total)+' '+translate('matching records');if(empty)empty.hidden=result.visible>0;}
+   }
+   localize(fragment);
+  }});
+  if(!result.applied){quietRetry=true;return;}
+  state=snapshot.state;pageData=next.pageData;selected=next.selected;extensionDevice=next.extensionDevice;
+  lastQuietFingerprint=snapshot.fingerprint;quietRetry=false;
+ }catch(error){quietRetry=true;if(error.status===401){liveUpdates.stop();await handleExpiredSession(error);}}
+ finally{liveRefreshing=false;liveUpdates.flush();}
+}
 window.addEventListener('pagehide',()=>liveUpdates.stop());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)liveUpdates.stop();else if(state.profile&&!popup){liveUpdates.start();liveUpdates.flush();}});
 app.addEventListener('focusout',()=>setTimeout(()=>liveUpdates.flush(),0));
@@ -123,13 +163,13 @@ const short=value=>String(value??'').length>38?String(value).slice(0,35)+'…':S
 
 const json=value=>esc(JSON.stringify(value,null,2));
 
-const api=(path,method='GET',body)=>send({type:'API',path:'/api/'+path,method,body});
+const api=(path,method='GET',body)=>{if(quietReadCache){if(method==='GET'&&quietReadCache.reads.has(path))return Promise.resolve(quietReadCache.reads.get(path));throw new Error('Background renderer requested an uncached action');}return send({type:'API',path:'/api/'+path,method,body});};
 
 const can=area=>roleCanWrite(state.profile,area);
 
-const table=(rows,columns,extra='')=>!Array.isArray(rows)||!rows.length?empty('Nothing to review',extra||'No records are available for this selection.'):`<div class="table-block"><div class="table-controls">${select('Table size','tableSize',TABLE_SIZES,getPreferences().tableSize,'data-table-size')}</div><div class="table-wrap"><table><thead><tr>${columns.map(([label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(([,key])=>`<td>${typeof key==='function'?key(r):evidence(typeof r[key]==='object'?JSON.stringify(r[key]):r[key]??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+const table=(rows,columns,extra='')=>!Array.isArray(rows)||!rows.length?empty('Nothing to review',extra||'No records are available for this selection.'):`<div class="table-block"><div class="table-controls">${select('Table size','tableSize',TABLE_SIZES,getPreferences().tableSize,'data-table-size')}</div><div class="table-wrap"><table><thead><tr>${columns.map(([label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr data-live-key="${esc(r.id??r.username??r.label??r.device_id??'')}">${columns.map(([,key])=>`<td>${typeof key==='function'?key(r):evidence(typeof r[key]==='object'?JSON.stringify(r[key]):r[key]??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 
-const metrics=rows=>`<div class="metrics ${rows.length===3?'three':''}">${rows.map(([label,value,note,i])=>`<div class="metric"><div class="metric-top"><span>${esc(label)}</span>${icon(i??'chart')}</div><strong>${number(value)}</strong><small>${esc(note??'Recorded results')}</small></div>`).join('')}</div>`;
+const metrics=rows=>`<div class="metrics ${rows.length===3?'three':''}">${rows.map(([label,value,note,i])=>`<div class="metric" data-live-key="metric:${esc(label)}"><div class="metric-top"><span>${esc(label)}</span>${icon(i??'chart')}</div><strong>${number(value)}</strong><small>${esc(note??'Recorded results')}</small></div>`).join('')}</div>`;
 
 const VIEWS=[
 
@@ -292,7 +332,7 @@ async function renderAuth(){
 
 }
 
-function activity(rows=[]){return !rows.length?empty('No recent activity','New scans and security decisions will appear here.'): `<div class="activity-list">${rows.slice(0,5).map(r=>`<div class="activity-item"><div class="activity-icon">${icon(r.event_type==='threat_detected'?'alert':'shield')}</div><div><p data-no-translate>${esc(r.message)}</p><div class="meta">${esc(date(r.created_at))}</div></div>${tag(r.severity)}</div>`).join('')}</div>`;}
+function activity(rows=[]){return !rows.length?empty('No recent activity','New scans and security decisions will appear here.'): `<div class="activity-list">${rows.slice(0,5).map(r=>`<div class="activity-item" data-live-key="event:${esc(r.id??r.created_at)}"><div class="activity-icon">${icon(r.event_type==='threat_detected'?'alert':'shield')}</div><div><p data-no-translate>${esc(r.message)}</p><div class="meta">${esc(date(r.created_at))}</div></div>${tag(r.severity)}</div>`).join('')}</div>`;}
 
 function chart(rows=[]){
 
@@ -351,13 +391,13 @@ async function scanHistory(personal=false){
  return `<section class="panel">${filters}<div id="scan-severity-chart" aria-live="polite">${severityChart(countSeverities(pageData.rows),{scope:pageData.chartScope})}</div><p class="meta">Chart filters and search apply to the records returned in this view. This may be a subset of your full history. Time windows use recorded timestamps.</p></section>`+content;
 }
 
-function updateScanCharts(){
- const query=app.querySelector('#filter')?.value??'';
- const rows=filterScanRecords(pageData.chartSource,{days:app.querySelector('[name="chart_days"]')?.value,kind:app.querySelector('[name="chart_kind"]')?.value,severity:app.querySelector('[name="chart_severity"]')?.value,query},pageData.chartAnchor);
- const chartTarget=app.querySelector('#scan-severity-chart'),records=app.querySelector('#records-table'),count=app.querySelector('#filter-count'),empty=app.querySelector('#filter-empty');
- if(chartTarget)chartTarget.innerHTML=severityChart(countSeverities(rows),{scope:pageData.chartScope+' · Current filters and search'});
+function updateScanCharts(root=app,data=pageData,filters=app){
+ const query=filters.querySelector('#filter')?.value??'';
+ const rows=filterScanRecords(data.chartSource,{days:filters.querySelector('[name="chart_days"]')?.value,kind:filters.querySelector('[name="chart_kind"]')?.value,severity:filters.querySelector('[name="chart_severity"]')?.value,query},data.chartAnchor);
+ const chartTarget=root.querySelector('#scan-severity-chart'),records=root.querySelector('#records-table'),count=root.querySelector('#filter-count'),empty=root.querySelector('#filter-empty');
+ if(chartTarget)chartTarget.innerHTML=severityChart(countSeverities(rows),{scope:data.chartScope+' · Current filters and search'});
  if(records)records.innerHTML=table(rows,scanColumns);
- if(count)count.textContent=rows.length+' / '+pageData.chartSource.length+' returned scans match';
+ if(count)count.textContent=rows.length+' / '+data.chartSource.length+' returned scans match';
  if(empty)empty.hidden=rows.length>0;
 }
 
@@ -423,7 +463,7 @@ async function settings(){const storage=['head_administrator','administrator'].i
 
 async function access(){
 
- const [rows,whitelist,health]=await Promise.all([api('access/requests'),api('access/whitelist'),send({type:'HEALTH'}).catch(()=>({status:'offline'}))]);pageData={rows,whitelist};
+ const [rows,whitelist,health]=await Promise.all([api('access/requests'),api('access/whitelist'),(quietReadCache?Promise.resolve(quietReadCache.health):send({type:'HEALTH'}).catch(()=>({status:'offline'})))]);pageData={rows,whitelist};
  const deploymentNotice=health?.status==='update_required'?notice(connectionMessage(health),'warning'):'';
 
  const pending=reviewableAccessRequests(rows,Date.now(),state.profile);
@@ -470,7 +510,7 @@ function recoveryContent(error){
  return `<section class="panel stack"><h2>Update the extension connection</h2>${notice(error.message,'warning')}<p class="meta"><span>Console version</span> <bdi data-no-translate>${esc(VERSION)}</bdi> · <span>Worker version</span> <bdi data-no-translate>${esc(state?.version??'Unknown')}</bdi></p>${btn('Restart ExtSecure','restart-extension','primary')}<p class="meta">After restarting, close this tab and reopen the console from the ExtSecure icon. Sign in again if prompted.</p></section>`;
 }
 
-async function renderView(){if(state.profile&&!popup&&!document.hidden)liveUpdates.start();const sequence=++requestSequence;if(!state.profile){await renderAuth();return;}if(popup){await renderPopup();return;}if(!allowedViews().some(r=>r[0]===view))view=allowedViews()[0]?.[0]??'account';loading=true;shell('<div class="pending"><div class="stack"><div class="spinner" aria-hidden="true"></div><p role="status">Loading recorded evidence…</p></div></div>');try{const html=await renderers[view]();if(sequence===requestSequence){const previous=renderedView;shell(html);if(previous!==view)animateSection(document.querySelector('#main'),{from:previous,to:view,order:allowedViews().map(row=>row[0])});if(previous!==view&&view==='overview')animateDashboard(document.querySelector('#main'));renderedView=view;document.querySelector('#main')?.focus({preventScroll:true});}}catch(error){if(sequence===requestSequence&&!await handleExpiredSession(error))shell(recoveryContent(error));}finally{loading=false;if(queuedView&&!busy){const next=queuedView;queuedView='';navigate(next);}}}
+async function renderView(){lastQuietFingerprint='';quietRetry=false;if(state.profile&&!popup&&!document.hidden)liveUpdates.start();const sequence=++requestSequence;if(!state.profile){await renderAuth();return;}if(popup){await renderPopup();return;}if(!allowedViews().some(r=>r[0]===view))view=allowedViews()[0]?.[0]??'account';loading=true;shell('<div class="pending"><div class="stack"><div class="spinner" aria-hidden="true"></div><p role="status">Loading recorded evidence…</p></div></div>');try{const html=await renderers[view]();if(sequence===requestSequence){const previous=renderedView;shell(html);if(previous!==view)animateSection(document.querySelector('#main'),{from:previous,to:view,order:allowedViews().map(row=>row[0])});if(previous!==view&&view==='overview')animateDashboard(document.querySelector('#main'));renderedView=view;document.querySelector('#main')?.focus({preventScroll:true});}}catch(error){if(sequence===requestSequence&&!await handleExpiredSession(error))shell(recoveryContent(error));}finally{loading=false;if(queuedView&&!busy){const next=queuedView;queuedView='';navigate(next);}}}
 
 async function renderPopup(){
  dismissActionPanel({restore:false,focus:false});
@@ -756,7 +796,7 @@ function workflowActions(){const actions=[...(can('scan')?[['File check','go-fil
 app.addEventListener('input',event=>{if(event.target.closest?.('form'))event.target.closest('form').dataset.dirty='true';});
 const presenceRefresh=setInterval(()=>{
  liveUpdates.flush();
- if(!safeToRefresh()||(!liveViews.has(view)&&!['devices','extensions'].includes(view))||(liveLabel.startsWith('Live')&&liveViews.has(view)))return;
+ if(!safeToRefresh()||(!liveViews.has(view)&&!['devices','extensions'].includes(view))||(liveLabel.startsWith('Live')&&liveViews.has(view)&&!quietRetry))return;
  void refreshLiveData();
 },15000);
 presenceRefresh.unref?.();
