@@ -15,7 +15,7 @@ older Windows tasks are not required by this automatic reporting path.
 ## Schedule
 
 - Sunday 09:00 Asia/Riyadh: previous Sunday–Saturday UTC week.
-- Day 1 at 09:00 Asia/Riyadh: previous completed UTC month.
+- Day 2 at 09:00 Asia/Riyadh: previous completed UTC month.
 - Minute 17 each hour: retry missing periods and queued administrator requests.
 - First activation prepares the latest complete week and month, including empty
   periods. The initialization audit anchors later catch-up.
@@ -24,6 +24,10 @@ older Windows tasks are not required by this automatic reporting path.
 - Monthly ML results preserve insufficient history and unavailable states. They
   are not interpreted as proof of safe activity. No incident decision or block
   release is performed by the report scheduler.
+
+Reports have no minimum active-day requirement. An empty or partial-activity
+period is still saved. The optional activity model may report insufficient
+history, without preventing the statistical report from being generated.
 
 The workflow uses only standard runners for this public repository, with no
 paid inference, additional hosting or database credential on GitHub. Its identity

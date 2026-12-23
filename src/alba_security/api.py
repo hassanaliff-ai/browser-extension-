@@ -391,6 +391,8 @@ def create_app(
     install_inventory(app, session_scope, require_actor, admin_auth)
     install_user_feedback(app, session_scope, require_actor, admin_auth)
     install_user_suggestions(app, session_scope, require_actor, admin_auth)
+    from alba_security.live_updates import install_live_updates
+    install_live_updates(app, require_actor)
 
     def scan_display(db: Session, scan: Scan) -> str:
         if scan.target_kind == "url" and not privacy_settings(db)["show_hostnames"]:
@@ -443,7 +445,7 @@ def create_app(
             authentication_audit(db, actor, 'mfa_rejected')
             raise HTTPException(status_code=401, detail=str(error)) from error
         authentication_audit(db, actor, 'mfa_verified')
-        return {"access_token": session.access_token, "expires_at": _iso(session.expires_at)}
+        return {"access_token": session.access_token, "expires_at": _iso(session.expires_at) if session.expires_at else None}
 
     @app.get('/api/admin/me')
     def current_account(request: Request, actor: str = Depends(require_actor), db: Session = Depends(session_scope)):

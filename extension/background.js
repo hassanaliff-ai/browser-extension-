@@ -5,7 +5,7 @@ import {validateLogo,logoKey} from './account-logo.js';
 import {API_ORIGIN, VERSION, WEBSITE_ACCESS_POLICY, WORKER_CAPABILITIES, privateTarget, safeApiPath, apiError} from './core.js';
 import {registrationReceipt} from './registration-flow.js';
 import {registerNavigationGate} from './access.js';
-import {containThreat,reconcileThreatHost,restoreThreatRules} from './threat-containment.js';
+import {containThreat,reconcileThreatHost,restoreThreatRules,applyReviewedBlock} from './threat-containment.js';
 import {normalizePreferences} from './locale.js';
 import {inventoryManagement,readInstalledInventory,platformName} from './inventory.js';
 import {safeActiveTab} from './workspace-kit.js';
@@ -24,7 +24,7 @@ async function invalidateSession(preserveBlocked=false) {
 }
 export async function loadSession() {
   const {session = {}} = await chrome.storage.session.get('session');
-  if (session.token && !futureExpiry(session.expires_at)) {
+  if (session.token && session.expires_at !== null && !futureExpiry(session.expires_at)) {
     await invalidateSession(); return {};
   }
   return session;
@@ -330,6 +330,10 @@ export async function handleMessage(message,sender={}) {
     }
     return {profile:profile?await accountLogo(profile):undefined,registration_receipt:!profile&&receipt?.api_origin===API_ORIGIN?receipt:undefined, expires_at:session.expires_at, challenge:!!session.challenge_token, enrollment:!!session.enrollment_token,version:VERSION,capabilities:[...WORKER_CAPABILITIES]};
   }
+  if (message.type === 'LIVE_TICKET') {
+    const result=await request('/api/live-ticket','POST',{origin:`chrome-extension://${chrome.runtime.id}`});
+    return {ticket:result.ticket,url:API_ORIGIN.replace(/^https:/,'wss:')+'/monitor/api/live'};
+  }
   if (message.type === 'LOGIN') {
     if (typeof message.username !== 'string' || typeof message.password !== 'string') throw new Error('Enter your username and password.');
     const data = await request('/api/admin/login','POST',{username:message.username.trim(),password:message.password});
@@ -402,10 +406,12 @@ export async function handleMessage(message,sender={}) {
     return {revoked};
   }
   if (message.type === 'API') {
+    if(message.path==='/api/live-ticket')throw new Error('Use the dedicated live update action.');
     if(/\/inventory\/extensions\/[^/]+\/receipt$/.test(message.path))throw new Error('Use the dedicated extension control action.');
     if (AUTH_PUBLIC.has(message.path) || ['/api/admin/logout','/api/admin/password'].includes(message.path)) throw new Error('Use the dedicated sign-in action.');
     if(['/api/inventory/connect','/api/inventory/pair','/api/inventory/sync'].includes(message.path))throw new Error('Use the dedicated Chrome inventory action.');
     const data = await request(message.path,message.method ?? 'GET',message.body);
+    if (/^\/api\/threat-blocks\/[^/]+\/(release|reactivate)$/.test(message.path))await applyReviewedBlock(data);
     if (message.path === '/api/admin/downloads/scan') {
       await updateBadge(data);
       data.protection=await containThreat(data,undefined,gate.clear);

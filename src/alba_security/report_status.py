@@ -48,9 +48,9 @@ def report_schedule_status(enabled, *, now=None, path=None):
     weekly = today + timedelta(days=(6 - today.weekday()) % 7)
     if weekly <= local_now:
         weekly += timedelta(days=7)
-    monthly = today.replace(day=1)
+    monthly = today.replace(day=2)
     if monthly <= local_now:
-        monthly = (monthly + timedelta(days=32)).replace(day=1)
+        monthly = (monthly + timedelta(days=32)).replace(day=2)
     retry = today.replace(minute=10)
     if retry <= local_now:
         retry += timedelta(days=1)

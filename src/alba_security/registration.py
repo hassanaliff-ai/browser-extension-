@@ -111,6 +111,11 @@ def install_registration(app, session_scope, require_actor, directory, throttle)
     Admin = Depends(require_head)
     Reviewer = Depends(require_actor)
 
+    def require_validity_admin(actor: str = Depends(require_actor), db: Session = Depends(session_scope)):
+        if directory.role(db, actor) not in {'head_administrator', 'administrator'}:
+            raise HTTPException(403, 'Only administrators or higher can change account expiry')
+        return actor
+
     @app.get('/api/admin/registrations')
     def requests(actor: str = Reviewer, db: Session = Depends(session_scope)):
         rows = db.scalars(select(RegisteredAdmin).where(RegisteredAdmin.status == 'pending_review').order_by(RegisteredAdmin.created_at).limit(200))
@@ -122,6 +127,8 @@ def install_registration(app, session_scope, require_actor, directory, throttle)
         if row is None or row.status != 'pending_review':
             raise HTTPException(409, 'This account is no longer pending review')
         reviewer_role = directory.role(db, actor)
+        if decision == 'active' and 'account_expires_at' in payload.model_fields_set and reviewer_role not in {'head_administrator', 'administrator'}:
+            raise HTTPException(403, 'Only administrators or higher can set account expiry')
         if username == actor or not can_approve_role(reviewer_role, row.role) or not can_approve_role(reviewer_role, payload.role):
             raise HTTPException(403, 'You may only approve or reject accounts below your own role')
         expiry = payload.account_expires_at if decision == 'active' else None
@@ -244,7 +251,7 @@ def install_registration(app, session_scope, require_actor, directory, throttle)
         return {'username':username,'role':payload.role,'sessions_revoked':True}
 
     @app.post('/api/admin/accounts/{username}/validity')
-    def change_validity(username: str, payload: AccountValidityChange, actor: str = Admin, db: Session = Depends(session_scope)):
+    def change_validity(username: str, payload: AccountValidityChange, actor: str = Depends(require_validity_admin), db: Session = Depends(session_scope)):
         if username == directory.primary.username:
             raise HTTPException(409, 'The main administrator account is protected')
         row = db.scalar(select(RegisteredAdmin).where(RegisteredAdmin.username == username).with_for_update())

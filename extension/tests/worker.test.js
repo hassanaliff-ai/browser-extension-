@@ -21,6 +21,20 @@ const {handleMessage}=await import('../background.js');
 const {VERSION,WEBSITE_ACCESS_POLICY,API_ORIGIN,WORKER_CAPABILITIES}=await import('../core.js');
 const reset=()=>{store={};calls=[];localStore={};sessionRules=[];dynamicRules=[];responder=()=>({});};
 
+test('Live tickets use the canonical extension origin and never expose account credentials',async()=>{
+ reset();store.session={token:'private-account-token',expires_at:new Date(Date.now()+60000).toISOString()};
+ responder=()=>({ticket:'single-use-live-ticket',expires_in:30});
+ const result=await handleMessage({type:'LIVE_TICKET'});
+ assert.deepEqual(result,{ticket:'single-use-live-ticket',url:API_ORIGIN.replace(/^https:/,'wss:')+'/monitor/api/live'});
+ const call=calls.find(c=>c.url?.endsWith('/api/live-ticket'));
+ assert.equal(JSON.parse(call.options.body).origin,`chrome-extension://${chrome.runtime.id}`);
+ assert(!JSON.stringify(result).includes('private-account-token'));
+ reset();
+ const sender={id:chrome.runtime.id,frameId:0,tab:{id:7},url:'https://example.com/'};
+ const denied=await new Promise(resolve=>listener({type:'LIVE_TICKET'},sender,resolve));
+ assert.equal(denied.ok,false);assert.equal(calls.length,0);
+});
+
 test('Content-script inline checks are local, signed-in and cannot dispatch administrator actions',async()=>{
  reset();
  const sender={id:chrome.runtime.id,frameId:0,tab:{id:7},url:'https://example.com/private?token=secret'};
@@ -184,6 +198,13 @@ test('Expired challenge is rejected without upstream verification',async()=>{res
 test('Successful verification returns profile without exposing the bearer token',async()=>{reset();store={session:{challenge_token:'synthetic',challenge_expires_at:new Date(Date.now()+60000).toISOString()}};responder=url=>url.endsWith('/verify')?{access_token:'test-session-token',expires_at:new Date(Date.now()+60000).toISOString()}:{role:'head_administrator',username:'test-owner'};const result=await handleMessage({type:'VERIFY',code:'123456'});assert.equal(result.profile.role,'head_administrator');assert.equal(JSON.stringify(result).includes('test-session-token'),false);assert.equal(store.session.token,'test-session-token');});
 test('STATE validates profile server-side and never exposes the token',async()=>{reset();store={session:{token:'test-token',expires_at:new Date(Date.now()+60000).toISOString()}};responder=()=>({role:'normal_user',username:'personal'});const result=await handleMessage({type:'STATE'});assert.equal(result.profile.role,'normal_user');assert.equal(JSON.stringify(result).includes('test-token'),false);assert.equal(calls[0].options.headers.Authorization,'Bearer test-token');});
 test('Expired sessions are discarded',async()=>{reset();store={session:{token:'expired',expires_at:'2000-01-01T00:00:00Z'}};assert.equal((await handleMessage({type:'STATE'})).profile,undefined);assert.deepEqual(store,{});});
+test('A backend-issued session without a timeout remains usable and its token stays private',async()=>{
+ reset();store={session:{token:'no-timeout-session',expires_at:null}};
+ responder=()=>({role:'normal_user',username:'personal'});
+ const state=await handleMessage({type:'STATE'});
+ assert.equal(state.profile.role,'normal_user');assert.equal(state.expires_at,null);
+ assert.equal(store.session.token,'no-timeout-session');assert.equal(JSON.stringify(state).includes('no-timeout-session'),false);
+});
 test('Content scripts and foreign senders cannot request credentials or API actions',()=>{reset();let response;assert.equal(listener({type:'STATE'},{id:'test-extension',url:'https://untrusted.test'},r=>response=r),false);assert.equal(response.ok,false);assert.equal(listener({type:'STATE'},{id:'other',url:'chrome-extension://test-extension/popup.html'},r=>response=r),false);assert.equal(calls.length,0);});
 test('Generic API messages cannot bypass the dedicated sign-in handler',async()=>{reset();await assert.rejects(handleMessage({type:'API',path:'/api/admin/login',method:'POST'}),/dedicated/);});
 test('Logout revokes the backend session and removes local state',async()=>{reset();store={session:{token:'test-token',expires_at:new Date(Date.now()+60000).toISOString()}};await handleMessage({type:'LOGOUT'});assert.equal(calls[0].url,API_ORIGIN+'/monitor/api/admin/logout');assert.deepEqual(store,{});});

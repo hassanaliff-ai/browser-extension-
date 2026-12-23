@@ -106,7 +106,8 @@ def _auth_payload(response: httpx.Response, token_field: str) -> tuple[str, str]
         return None
     token = payload.get(token_field)
     expires_at = payload.get("expires_at")
-    if not isinstance(token, str) or not token or _expired(expires_at):
+    no_timeout = token_field == 'access_token' and 'expires_at' in payload and expires_at is None
+    if not isinstance(token, str) or not token or (not no_timeout and _expired(expires_at)):
         st.error("The service returned an invalid or expired sign-in response. Please try again.")
         return None
     return token, expires_at
@@ -1146,7 +1147,7 @@ def main() -> None:
 
     # A local expiry check is for presentation only; every data request is still
     # authorized by the backend. No dashboard-wide credential is used.
-    if st.session_state.get(SESSION_TOKEN_KEY) and _expired(st.session_state.get(SESSION_EXPIRES_KEY)):
+    if st.session_state.get(SESSION_TOKEN_KEY) and st.session_state.get(SESSION_EXPIRES_KEY) is not None and _expired(st.session_state.get(SESSION_EXPIRES_KEY)):
         _clear_session()
         _clear_challenge()
         st.session_state["auth_notice"] = "Your administrator session expired. Please sign in again."

@@ -16,6 +16,7 @@ globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  if(message.path==='/api/my/scans')return {ok:true,data:rows};
  throw new Error('Unexpected API request');
 }}};
+document.addEventListener=()=>{};app.querySelector??=()=>null;app.querySelectorAll??=()=>[];
 await import('../ui.js');
 function resetFilters(){for(const name of ['chart_days','chart_kind','chart_severity'])elements[`[name="${name}"]`].value='all';elements['#filter'].value='';}
 

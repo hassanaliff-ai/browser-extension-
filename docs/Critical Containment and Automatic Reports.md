@@ -9,7 +9,7 @@ Two native Windows tasks are installed:
 | Task | Schedule | Coverage |
 |---|---|---|
 | ExtSecure Automatic weekly LLM Report | Sunday, 09:00 Asia/Riyadh | Previous completed Sunday–Saturday UTC week |
-| ExtSecure Automatic monthly LLM Report | Day 1, 09:00 Asia/Riyadh | Previous completed UTC month |
+| ExtSecure Automatic monthly LLM Report | Day 2, 09:00 Asia/Riyadh | Previous completed UTC month |
 
 The background Python entry point starts the local Ollama/API services if necessary, aggregates stored evidence, calls the configured local model and saves the report into PostgreSQL. Reports appear automatically under **Reports → Weekly and monthly AI reports → Snapshot history**. Every alert and saved AI explanation in the window is included in the report archive; the model receives aggregate evidence without browsing targets, account identities or raw page/file contents. Generated narratives remain reviewable drafts. These tasks generate and save reports; they do not email unreviewed drafts.
 

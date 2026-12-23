@@ -16,7 +16,7 @@ export function visitRule(tabId, target, reusable=false) {
 }
 export function visitLease(grant,session,now=Date.now()) {
   const approval=grant.kind==='whitelist'&&grant.permanent===true?Infinity:Date.parse(grant.expires_at);
-  const expiry=Math.min(approval,Date.parse(session.expires_at),now+120000);
+  const expiry=Math.min(approval,(session.expires_at===null?Infinity:Date.parse(session.expires_at)),now+120000);
   if(!Number.isFinite(expiry)||expiry<=now)throw new Error('The website approval or sign-in has expired. Check approval again.');
   return expiry;
 }
@@ -168,7 +168,7 @@ export function registerNavigationGate(request, loadSession, {reconcileThreatHos
       const grant=await request('/api/access/consume','POST',{target});
       if(!grant.allowed)throw new Error('This website has not been approved.');
       const reusable=['temporary','whitelist'].includes(grant.kind);
-      const expires=reusable?visitLease(grant,openingSession):Math.min(Date.now()+30000,Date.parse(openingSession.expires_at));
+      const expires=reusable?visitLease(grant,openingSession):Math.min(Date.now()+30000,(openingSession.expires_at===null?Infinity:Date.parse(openingSession.expires_at)));
       if(reusable)rule=visitRule(tabId,target,true);
       const stamp=reusable?await sessionStamp(openingSession):null;
       unchanged();

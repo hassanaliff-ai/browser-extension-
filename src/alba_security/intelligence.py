@@ -266,7 +266,7 @@ def install_intelligence(app, session_scope, require_actor, directory):
         from alba_security.report_status import report_schedule_status
         from alba_security.cloud_reports import enabled as cloud_enabled, cloud_status
         common={'time_zone':'Asia/Riyadh', 'time':'09:00', 'weekly_day':'Sunday',
-                'monthly_day':1, 'weekly_coverage':'Previous Sunday–Saturday UTC',
+                'monthly_day':2, 'weekly_coverage':'Previous Sunday–Saturday UTC',
                 'monthly_coverage':'Previous completed UTC month', 'review_required':True}
         if cloud_enabled():
             return {**common, **cloud_status(db)}

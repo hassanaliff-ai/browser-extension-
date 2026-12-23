@@ -77,8 +77,8 @@ try{
     await page.locator('.page-title').waitFor({timeout:15000});signedIn=true;
     const state=await message({type:'STATE'});assert.equal(state.profile.username,credentials.username);
     assert.equal(state.profile.role,'head_administrator','Live smoke tests require the approved head role');
-    assert(Date.parse(state.expires_at)>Date.now()+23*60*60*1000&&Date.parse(state.expires_at)<Date.now()+25*60*60*1000);
-    record('Backend 2FA grants the correct profile and a 24-hour session');
+    assert.equal(state.expires_at,null);
+    record('Backend 2FA grants the correct profile without an automatic session timeout');
     credentials=null;
     phase='register the isolated test device';
     await go('account');

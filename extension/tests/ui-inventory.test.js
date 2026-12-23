@@ -34,6 +34,7 @@ globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  throw new Error('Unexpected message '+message.type);
 },reload:()=>reloads++},permissions:{request:()=>{permissionCalls++;return Promise.resolve(true);}}};
 globalThis.FormData=class {constructor(form){this.form=form;}*[Symbol.iterator](){yield* Object.entries(this.form.values??{});}};
+document.addEventListener=()=>{};app.querySelector??=()=>null;app.querySelectorAll??=()=>[];
 await import('../ui.js');
 
 function submission(values={initial_access:'trusted'}) {

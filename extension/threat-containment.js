@@ -54,3 +54,11 @@ export async function reconcileThreatHost(target,blocked){
  await serial(async()=>{const rows=(await chrome.storage.local.get(KEY))[KEY]??[];if(rows.some(r=>r.host===host))await saveRules(rows.filter(r=>r.host!==host));});
 }
 export async function restoreThreatRules(){return serial(async()=>saveRules((await chrome.storage.local.get(KEY))[KEY]??[]));}
+
+// Preserve the locally known host so a reviewed block can be reactivated.
+export async function applyReviewedBlock(block){
+ return serial(async()=>{
+  const rows=(await chrome.storage.local.get(KEY))[KEY]??[];
+  if(rows.some(row=>row.id===block.id))await saveRules(rows.map(row=>row.id===block.id?{...row,active:block.active,severity:block.severity,scan_id:block.scan_id}:row));
+ });
+}

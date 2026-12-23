@@ -106,6 +106,24 @@ def install_threat_blocks(app, session_scope, require_actor):
     def blocks(actor: str = Actor, db: Session = DB):
         return [block_record(row, db) for row in db.scalars(select(ThreatBlock).order_by(ThreatBlock.updated_at.desc()).limit(500))]
 
+    @app.post('/api/threat-blocks/{block_id}/reactivate')
+    def reactivate(block_id: str, body: Release, actor: str = Actor, db: Session = DB):
+        if not body.confirmed:
+            raise HTTPException(422, 'Confirm that this destination must be blocked again')
+        row = db.get(ThreatBlock, block_id)
+        if not row:
+            raise HTTPException(404, 'Threat block not found')
+        changed = db.execute(update(ThreatBlock).where(ThreatBlock.id == block_id,
+            ThreatBlock.revision == body.expected_revision, ThreatBlock.active.is_(False)).values(
+                active=True, revision=ThreatBlock.revision + 1, updated_at=utc_now()))
+        if changed.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409, 'Threat evidence changed; refresh before reactivating')
+        audit(db, 'containment', block_id, actor, 'reactivated', reason=body.reason, scan_id=row.scan_id)
+        db.commit()
+        db.refresh(row)
+        return block_record(row, db)
+
     @app.post('/api/threat-blocks/{block_id}/release')
     def release(block_id: str, body: Release, actor: str = Actor, db: Session = DB):
         if not body.confirmed:

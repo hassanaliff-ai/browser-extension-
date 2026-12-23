@@ -1,5 +1,14 @@
 # ExtSecure browser extension and backend
 
+## Live dashboard updates in 0.8.72
+
+The console receives authenticated change notices over WSS and retrieves records
+through the existing authorised API. It falls back to periodic updates when the
+connection is unavailable and defers refresh while a form is being edited.
+Account-expiry choices and the shared URL, QR and file popup remain available.
+See [live update setup and verification](docs/live-updates.md) for deployment,
+single-worker requirements, resource limits and the remaining signed-in checks.
+
 ## Current files and deployment
 
 The current Chrome extension is release 0.8.67. Its source is `extension/`, its
@@ -53,7 +62,7 @@ Version 0.8.18 adds installed-extension inventory by device with audited On, Off
 
 Version 0.8.17 adds local QR-image decoding with explicit destination reputation checks and immediate misleading-filename warnings. Both work in the toolbar popup and console. See [QR and filename safety](docs/QR%20and%20Filename%20Safety.md).
 
-Critical results create open alerts, persistent threat blocks and linked incident cases, including when a whitelist exception matches. Automatic local LLM report generation runs Sunday and day 1 of each month at 09:00 KSA. See [Critical containment and automatic report setup](docs/Critical%20Containment%20and%20Automatic%20Reports.md).
+Critical results create open alerts, persistent threat blocks and linked incident cases, including when a whitelist exception matches. Automatic local LLM report generation runs Sunday and the 2nd of each month at 09:00 KSA. See [Critical containment and automatic report setup](docs/Critical%20Containment%20and%20Automatic%20Reports.md).
 
 ## PostgreSQL database
 

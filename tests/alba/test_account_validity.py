@@ -31,7 +31,7 @@ def session(app,name):
     return {'Authorization':'Bearer '+token}
 
 
-@pytest.mark.parametrize('reviewer,role',[('manager','normal_user'),('administrator','manager'),('head_administrator','administrator')])
+@pytest.mark.parametrize('reviewer,role',[('administrator','normal_user'),('administrator','manager'),('head_administrator','administrator')])
 def test_authorized_reviewer_sets_future_expiry_and_it_is_audited(roles,reviewer,role):
     client,app,h,_=roles;pending(app,role=role)
     expiry=(utc_now()+timedelta(days=3)).astimezone(timezone(timedelta(hours=3)))
@@ -51,7 +51,7 @@ def test_omitted_or_explicit_null_expiry_preserves_unlimited_accounts(roles,expl
     client,app,h,_=roles;pending(app)
     body={'reason':REASON,'role':'normal_user'}
     if explicit:body['account_expires_at']=None
-    assert client.post('/api/admin/registrations/timed-user/approve',headers=h['manager'],json=body).status_code==200
+    assert client.post('/api/admin/registrations/timed-user/approve',headers=h['administrator'],json=body).status_code==200
     auth=session(app,'timed-user');profile=client.get('/api/admin/me',headers=auth).json()
     assert profile['account_expires_at'] is None and profile['account_expired'] is False
 
@@ -59,7 +59,7 @@ def test_omitted_or_explicit_null_expiry_preserves_unlimited_accounts(roles,expl
 @pytest.mark.parametrize('invalid',['2000-01-01T00:00:00Z','2099-01-01T00:00:00','not-a-date','',True])
 def test_invalid_or_past_expiry_does_not_approve_an_account(roles,invalid):
     client,app,h,_=roles;pending(app)
-    result=client.post('/api/admin/registrations/timed-user/approve',headers=h['manager'],
+    result=client.post('/api/admin/registrations/timed-user/approve',headers=h['administrator'],
         json={'reason':REASON,'role':'normal_user','account_expires_at':invalid})
     assert result.status_code==422,result.text
     with app.state.session_factory() as db:assert db.get(RegisteredAdmin,'timed-user').status=='pending_review'
@@ -67,7 +67,7 @@ def test_invalid_or_past_expiry_does_not_approve_an_account(roles,invalid):
 
 def test_account_expiry_denies_existing_sessions_and_fresh_login_at_the_boundary(roles,monkeypatch):
     client,app,h,_=roles;pending(app);expiry=utc_now()+timedelta(minutes=5)
-    assert client.post('/api/admin/registrations/timed-user/approve',headers=h['manager'],json={
+    assert client.post('/api/admin/registrations/timed-user/approve',headers=h['administrator'],json={
         'reason':REASON,'role':'normal_user','account_expires_at':expiry.isoformat()}).status_code==200
     auth=session(app,'timed-user')
     assert client.get('/api/admin/me',headers=auth).status_code==200
@@ -91,18 +91,18 @@ def test_expired_reviewer_invalidates_their_approval_chain(roles,monkeypatch):
     assert client.get('/api/admin/me',headers=h['manager']).status_code==401
 
 
-def test_expiring_a_session_does_not_expire_the_account(roles):
+def test_old_session_deadline_no_longer_ends_an_active_account_session(roles):
     client,app,h,_=roles
     with app.state.session_factory() as db:
         db.get(RegisteredAdmin,'normal_user').account_expires_at=utc_now()+timedelta(days=7)
         token=h['normal_user']['Authorization'][7:]
         db.get(AdminSession,_digest(token)).expires_at=utc_now()-timedelta(seconds=1);db.commit()
-    assert client.get('/api/admin/me',headers=h['normal_user']).status_code==401
+    assert client.get('/api/admin/me',headers=h['normal_user']).status_code==200
     assert client.post('/api/admin/login',json={'username':'normal_user','password':PASSWORD}).status_code==200
 
 
-@pytest.mark.parametrize('reviewer',['administrator','manager','normal_user'])
-def test_only_head_can_change_existing_account_validity(roles,reviewer):
+@pytest.mark.parametrize('reviewer',['manager','normal_user'])
+def test_manager_and_normal_user_cannot_change_existing_account_validity(roles,reviewer):
     client,app,h,_=roles
     response=client.post('/api/admin/accounts/normal_user/validity',headers=h[reviewer],
         json={'account_expires_at':None,'confirmed':True,'reason':REASON})

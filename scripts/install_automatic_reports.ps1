@@ -9,7 +9,7 @@ $taskDirectory=[Security.SecurityElement]::Escape($taskRoot)
 $taskMonths=('<January/>','<February/>','<March/>','<April/>','<May/>','<June/>','<July/>','<August/>','<September/>','<October/>','<November/>','<December/>') -join ''
 $taskStart=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow,'Arab Standard Time').ToString('yyyy-MM-dd')+'T09:00:00+03:00'
 foreach ($taskKind in @('weekly','monthly')) {
- $taskCalendar=if ($taskKind -eq 'weekly') {'<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Sunday/></DaysOfWeek></ScheduleByWeek>'} else {"<ScheduleByMonth><DaysOfMonth><Day>1</Day></DaysOfMonth><Months>$taskMonths</Months></ScheduleByMonth>"}
+ $taskCalendar=if ($taskKind -eq 'weekly') {'<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Sunday/></DaysOfWeek></ScheduleByWeek>'} else {"<ScheduleByMonth><DaysOfMonth><Day>2</Day></DaysOfMonth><Months>$taskMonths</Months></ScheduleByMonth>"}
  # Retry a missed monthly report each day. The report period is unique, so
  # successful runs do not generate another report or call the model again.
  $recoveryStart=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow,'Arab Standard Time').ToString('yyyy-MM-dd')+'T09:10:00+03:00'

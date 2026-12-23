@@ -155,7 +155,7 @@ def _last_week_end(now):
 def _last_month_end(now):
     current = _utc(now)
     end = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return (end-timedelta(days=1)).replace(day=1) if current < end+timedelta(hours=6) else end
+    return (end-timedelta(days=1)).replace(day=1) if current < end+timedelta(days=1, hours=6) else end
 
 
 def periods_due(now, initialized):

@@ -25,6 +25,7 @@ globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  throw new Error('Unexpected message '+message.type);
 }}};
 globalThis.FormData=class{constructor(form){this.form=form;}*[Symbol.iterator](){yield* Object.entries(this.form.values);}};
+document.addEventListener=()=>{};app.querySelector??=()=>null;app.querySelectorAll??=()=>[];
 await import('../ui.js');
 async function submit(kind,values){
  const error={hidden:true,focus(){}},button={innerHTML:'Check',isConnected:true,setAttribute(){},removeAttribute(){},closest:()=>form};
@@ -93,6 +94,16 @@ test('Account review renders the requested role as the initial assignment',async
  chrome.runtime.sendMessage=async message=>message.path==='/api/admin/registrations'?{ok:true,data:[{username:'test-manager',role:'manager',status:'pending_review'}]}:original(message);
  try{await navigate('accounts');assert.match(app.innerHTML,/<option value="manager" selected>Manager/);assert.match(app.innerHTML,/data-account-request/);await snapshot('accounts');}
  finally{chrome.runtime.sendMessage=original;}
+});
+
+test('Account expiry editing is visible for administrators but not managers',async()=>{
+ const original=chrome.runtime.sendMessage,oldRole=profile.role,oldManage=profile.can_manage_accounts;
+ chrome.runtime.sendMessage=async message=>message.path==='/api/admin/accounts'?{ok:true,data:[{username:'example-user',role:'normal_user',role_label:'Normal user'}]}:original(message);
+ try{
+  profile.can_manage_accounts=false;profile.role='administrator';await navigate('accounts');
+  assert.match(app.innerHTML,/Change account validity/);assert.doesNotMatch(app.innerHTML,/Change account access/);
+  profile.role='manager';await navigate('accounts');assert.doesNotMatch(app.innerHTML,/Change account validity/);
+ }finally{profile.role=oldRole;profile.can_manage_accounts=oldManage;chrome.runtime.sendMessage=original;}
 });
 
 test('The monitoring overview has role-appropriate quick actions and connection recovery',async()=>{

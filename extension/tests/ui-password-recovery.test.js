@@ -15,6 +15,7 @@ globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  throw new Error('Unexpected request '+message.type);
 }}};
 globalThis.FormData=class{constructor(form){this.form=form;}*[Symbol.iterator](){yield* Object.entries(this.form.values);}};
+document.addEventListener=()=>{};app.querySelector??=()=>null;app.querySelectorAll??=()=>[];
 await import('../ui.js');
 
 test('Forgot password opens recovery from the real sign-in page and returns to the same account login',async()=>{

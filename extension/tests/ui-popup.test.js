@@ -18,6 +18,7 @@ globalThis.chrome={runtime:{id:'a'.repeat(32),sendMessage:async message=>{
  if(message.type==='SCAN_URL')return {ok:true,data:{id:'test-url',severity:'Low',score:0,completeness:'complete',target_kind:'url',target_display:'example.com',findings:[],lookup:{status:'complete'}}};
  throw new Error('Unexpected message '+message.type);
 }}};
+document.addEventListener=()=>{};app.querySelector??=()=>null;app.querySelectorAll??=()=>[];
 await import('../ui.js');
 
 test('Toolbar popup exposes scanning, website access, account verification and recovery',async()=>{

@@ -190,7 +190,7 @@ def test_approved_account_remains_valid_after_ten_years(system):
     with application.state.session_factory() as db:assert db.get(RegisteredAdmin,'new-admin').status=='active'
 
 
-def test_session_expiry_keeps_account_and_allows_sign_in_without_registering_again(system):
+def test_old_session_deadline_keeps_active_account_signed_in_and_allows_fresh_signin(system):
     from sqlalchemy import update
     from alba_security.admin_auth import AdminSession
     client,application,headers,_=system
@@ -200,7 +200,7 @@ def test_session_expiry_keeps_account_and_allows_sign_in_without_registering_aga
         row=db.get(RegisteredAdmin,'new-admin');original=(row.password_hash,row.totp_encrypted,row.approved_by)
         db.execute(update(AdminSession).where(AdminSession.username=='new-admin').values(expires_at=utc_now()-timedelta(seconds=1)))
         db.commit()
-    assert client.get('/api/admin/me',headers=auth).status_code==401
+    assert client.get('/api/admin/me',headers=auth).status_code==200
     application.state.admin_directory.primary.clock=lambda:utc_now()+timedelta(seconds=90)
     first=client.post('/api/admin/login',json={'username':'new-admin','password':PASSWORD})
     assert first.status_code==200,first.text

@@ -45,7 +45,8 @@ def main():
         return 1
     import uvicorn
     uvicorn.run('prototypes.securescope.backend.primary:create_app', factory=True,
-                host='0.0.0.0', port=port, workers=1, proxy_headers=True)
+                host='0.0.0.0', port=port, workers=1, proxy_headers=True,
+                ws='websockets', ws_max_size=1024)
     return 0
 
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ExtSecure",
-  "version": "0.8.71",
+  "version": "0.8.73",
   "description": "Browser security checks, explainable risk findings and controlled administrator workflows.",
   "minimum_chrome_version": "120",
   "permissions": [
@@ -75,6 +75,6 @@
   },
   "options_page": "console.html#settings",
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' data:; connect-src https://extsecure-api-htg7.onrender.com; style-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' data:; connect-src https://extsecure-api-htg7.onrender.com wss://extsecure-api-htg7.onrender.com; style-src 'self'"
   }
 }

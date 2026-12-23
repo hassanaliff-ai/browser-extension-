@@ -168,13 +168,13 @@ def test_http_cached_explanation_requires_owner_and_runs_no_model(access_http):
     assert "OWNER_B_ONLY_TEST_SENTINEL" not in denied.text
 
 
-@pytest.mark.parametrize("authorization", [None, "Bearer invalid-test-token", "expired"])
-def test_http_missing_invalid_and_expired_sessions_are_denied(access_http, authorization):
+@pytest.mark.parametrize("authorization", [None, "Bearer invalid-test-token", "revoked"])
+def test_http_missing_invalid_and_revoked_sessions_are_denied(access_http, authorization):
     client, app, headers, ids = access_http
-    if authorization == "expired":
-        token = "synthetic-expired-access-session"
+    if authorization == "revoked":
+        token = "synthetic-revoked-access-session"
         with app.state.session_factory() as db:
-            db.add(AdminSession(username=USERS[0], token_hash=_digest(token), expires_at=utc_now()-timedelta(minutes=1)))
+            db.add(AdminSession(username=USERS[0], token_hash=_digest(token), expires_at=utc_now()+timedelta(days=1), revoked_at=utc_now()))
             db.commit()
         authorization = "Bearer "+token
     response = client.get("/api/my/scans/"+ids[USERS[0]],

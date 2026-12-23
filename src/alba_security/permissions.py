@@ -53,6 +53,8 @@ ADMIN_WRITES = {
     '/api/usability', '/api/usability/{record_id}/status',
 }
 MANAGER_WRITES = {
+    '/api/threat-blocks/{block_id}/release',
+    '/api/threat-blocks/{block_id}/reactivate',
     '/api/cases/{case_id}/safety',
     '/api/cases', '/api/cases/{case_id}/notes', '/api/cases/{case_id}/status',
     '/api/alerts/{alert_id}/status',
@@ -66,10 +68,15 @@ MANAGER_READS = READ_ROUTES - {
 OWNER_ROUTES = {
     ('POST', '/api/admin/accounts/{username}/disable'),
     ('POST', '/api/admin/accounts/{username}/role'),
-    ('POST', '/api/admin/accounts/{username}/validity'),
 }
 
 def allowed(role, method, route):
+    if method == 'POST' and route == '/api/admin/accounts/{username}/validity':
+        return role in {'head_administrator', 'administrator'}
+    if method == 'POST' and route == '/api/threat-blocks/{block_id}/reactivate':
+        return role in {'head_administrator', 'administrator', 'manager'}
+    if method == 'POST' and route == '/api/live-ticket':
+        return role in ROLE_LABELS
     if role in ROLE_LABELS and route == '/api/suggestions':
         return method in {'GET', 'POST'}
     if route == '/api/suggestions/{suggestion_id}/review':
@@ -135,5 +142,6 @@ def profile(username, role):
     return {'username': username, 'display_name': 'Head of Administrator' if role == 'head_administrator' else username,
             'role': role, 'role_label': ROLE_LABELS.get(role, 'No access'), 'views': views,
             'can_manage_accounts': role == 'head_administrator',
+            'can_manage_account_validity': role in {'head_administrator', 'administrator'},
             'approvable_roles': [r for r in ('normal_user', 'manager', 'administrator') if can_approve_role(role, r)],
             'can_manage_reports': role in {'head_administrator', 'administrator'}}

@@ -17,7 +17,7 @@ export function accessReviewBody(request, form) {
   if(!['24','168'].includes(form.duration))throw new Error('Choose 24 hours, 7 days or Forever.');
   return {...body,decision:'temporary',duration_hours:Number(form.duration)};
 }
-export const VERSION = '0.8.71';
+export const VERSION = '0.8.73';
 export const WORKER_CAPABILITIES = Object.freeze(['device-enrollment','chrome-inventory','device-access-choice','local-inline-warnings']);
 export const MAX_FILE_SIZE = 32 * 1024 * 1024;
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Unknown'];
@@ -33,6 +33,8 @@ export function privateTarget(value, includePath = false) {
 export function roleCanWrite(profile, area) {
   if (['workflow','controls','policies'].includes(area)) return false;
   const role = profile?.role;
+  if (area === 'account-validity') return ['head_administrator','administrator'].includes(role);
+  if (area === 'blocks') return ['head_administrator','administrator','manager'].includes(role);
   if (area === 'accounts') return role === 'head_administrator';
   if (area === 'extension-controls') return ['head_administrator','administrator','manager'].includes(role);
   if (area === 'scan') return ['head_administrator','administrator','manager','normal_user'].includes(role);
@@ -61,9 +63,10 @@ export function validDigest(value) {
   return value.trim().toLowerCase();
 }
 export function safeApiPath(path, method = 'GET') {
+  if(method==='POST'&&path==='/api/live-ticket')return true;
   if(method==='POST'&&['/api/admin/password','/api/admin/password/reset'].includes(path))return true;
   if(method==='GET'&&path==='/api/threat-blocks')return true;
-  if(method==='POST'&&/^\/api\/threat-blocks\/(?:host|file|ip|extension):[a-f0-9]{32,64}\/release$/.test(path))return true;
+  if(method==='POST'&&/^\/api\/threat-blocks\/(?:host|file|ip|extension):[a-f0-9]{32,64}\/(release|reactivate)$/.test(path))return true;
   if(method==='GET'&&/^\/api\/ai-jobs\/[a-f0-9-]{36}$/.test(path))return true;
   if(method==='GET'&&path==='/api/inventory/extension-controls')return true;
   if(method==='POST'&&/^\/api\/inventory\/devices\/[a-zA-Z0-9_-]{1,100}\/remove$/.test(path))return true;
@@ -83,7 +86,7 @@ export function safeApiPath(path, method = 'GET') {
   return /^\/api\/(admin\/(login|verify|logout|register(?:\/(verify|cancel|qr))?|downloads\/scan|registrations\/[a-z0-9._-]+\/(approve|reject)|accounts\/[a-z0-9._-]+\/(role|disable|validity))|overrides(?:\/[a-zA-Z0-9-]+\/deactivate)?|reports\/monthly\/generate|alerts\/[a-zA-Z0-9-]+\/status|cases(?:\/[a-zA-Z0-9-]+\/(notes|status|safety|block-device|remove))?|privacy(?:\/retention-apply)?|evaluations|usability(?:\/[a-zA-Z0-9-]+\/status)?)$/.test(path);
 }
 export function apiError(status, body) {
-  if (status === 401) return 'Sign-in or verification was not accepted. Check your credentials; expired sessions need a new sign-in.';
+  if (status === 401) return 'Sign-in or verification was not accepted. Check your credentials or account access, then sign in again.';
   if (status === 403) return /High-risk threat is blocked|device is blocked|Link this Chrome profile|Add this device|Pairing code|device is waiting|device connection was revoked/.test(body?.detail??'')?body.detail:'Your account does not have permission for this action.';
   if (status === 429) return 'Too many requests. Wait one minute and try again.';
   if (status === 503 && /OPENAI|OLLAMA|LLM|report model|API key/i.test(body?.detail ?? '')) return 'AI reporting is unavailable. Check the configured local model or provider settings on the backend.';

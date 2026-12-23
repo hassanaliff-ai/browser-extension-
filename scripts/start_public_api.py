@@ -38,7 +38,10 @@ def package(origin, *, fixed=False):
                 data=file.read_bytes()
                 if relative.as_posix()=='core.js':data=re.sub(r"export const API_ORIGIN = '[^']+';",f"export const API_ORIGIN = '{origin}';",data.decode()).encode()
                 elif relative.as_posix()=='manifest.json':
-                    value=json.loads(data);value['content_security_policy']['extension_pages']=re.sub(r'connect-src [^;]+;',f'connect-src {origin};',value['content_security_policy']['extension_pages']);data=json.dumps(value,indent=2).encode()
+                    value=json.loads(data)
+                    connections=origin+(' '+origin.replace('https://','wss://',1) if parsed.scheme=='https' else '')
+                    value['content_security_policy']['extension_pages']=re.sub(r'connect-src [^;]+;',f'connect-src {connections};',value['content_security_policy']['extension_pages'])
+                    data=json.dumps(value,indent=2).encode()
                 elif relative.as_posix()=='rules/navigation.json':
                     value=json.loads(data);value=[r for r in value if r['id']!=3];value.append({'id':3,'priority':200,'action':{'type':'allow'},'condition':{'regexFilter':'^'+re.escape(origin)+'/','resourceTypes':['main_frame'],'isUrlFilterCaseSensitive':True}});data=json.dumps(value).encode()
                 elif relative.as_posix()=='workspace-kit.js':data=data.replace(b'http://127.0.0.1:8765',origin.encode())

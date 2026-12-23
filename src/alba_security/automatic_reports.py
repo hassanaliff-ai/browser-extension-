@@ -16,7 +16,10 @@ def scheduled_period(kind,now=None):
         start=end-timedelta(days=7)
         return PeriodRequest(kind='weekly',period=start.date().isoformat()),(start,end)
     if kind=='monthly':
-        previous=current.date().replace(day=1)-timedelta(days=1)
+        end=current.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+        if current < end+timedelta(days=1,hours=6):
+            end=(end-timedelta(days=1)).replace(day=1)
+        previous=end.date()-timedelta(days=1)
         return PeriodRequest(kind='monthly',period=previous.strftime('%Y-%m')),None
     raise ValueError('Unsupported report frequency')
 

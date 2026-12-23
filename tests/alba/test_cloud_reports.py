@@ -36,8 +36,10 @@ def test_weekly_and_monthly_windows_wait_for_09_ksa_and_catch_up():
     assert cloud._last_week_end(before)==datetime(2026,10,25,tzinfo=UTC)
     assert cloud._last_week_end(after)==datetime(2026,11,1,tzinfo=UTC)
     assert cloud._last_month_end(before)==datetime(2026,10,1,tzinfo=UTC)
-    assert cloud._last_month_end(after)==datetime(2026,11,1,tzinfo=UTC)
-    due=cloud.periods_due(datetime(2027,1,1,6,tzinfo=UTC),datetime(2026,10,4,6,tzinfo=UTC))
+    assert cloud._last_month_end(after)==datetime(2026,10,1,tzinfo=UTC)
+    assert cloud._last_month_end(datetime(2026,11,2,5,59,tzinfo=UTC))==datetime(2026,10,1,tzinfo=UTC)
+    assert cloud._last_month_end(datetime(2026,11,2,6,tzinfo=UTC))==datetime(2026,11,1,tzinfo=UTC)
+    due=cloud.periods_due(datetime(2027,1,2,6,tzinfo=UTC),datetime(2026,10,4,6,tzinfo=UTC))
     assert {'2026-09','2026-10','2026-11','2026-12'} <= {p for k,p,_,_ in due if k=='monthly'}
     assert len({(k,p)for k,p,_,_ in due})==len(due)
     assert all(end<=datetime(2027,1,1,6,tzinfo=UTC)for _,_,_,end in due)

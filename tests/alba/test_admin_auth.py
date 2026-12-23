@@ -166,9 +166,9 @@ def test_configuration_fails_closed():
         AdminAuth("admin", hash_value, "JBSWY3DPEHPK3PXP")  # only 80 bits
 
 
-def test_default_session_lasts_24_hours_with_an_exact_expiry_boundary(auth_context):
+def test_explicit_opt_in_timeout_keeps_its_exact_boundary(auth_context):
     previous, db, moment = auth_context
-    auth = AdminAuth(previous.username, previous.password_hash, SECRET, clock=lambda: moment[0])
+    auth = AdminAuth(previous.username, previous.password_hash, SECRET, session_ttl_seconds=86400, clock=lambda: moment[0])
     signed_in_at = moment[0]
     challenge = auth.begin_login(db, auth.username, 'correct horse battery staple')
     issued = auth.complete_login(db, challenge.challenge_token, auth.totp.at(moment[0]))
@@ -179,15 +179,30 @@ def test_default_session_lasts_24_hours_with_an_exact_expiry_boundary(auth_conte
     assert not auth.verify_session(db, issued.access_token)
 
 
-def test_environment_default_and_registered_accounts_use_the_same_24_hour_limit(auth_context):
+def test_environment_default_and_registered_accounts_have_no_session_timeout(auth_context):
     from alba_security.admin_directory import AdminDirectory
     previous, _, _ = auth_context
     primary = AdminAuth.from_environment({'ADMIN_USERNAME':'head-test',
         'ADMIN_PASSWORD_HASH':previous.password_hash,'ADMIN_TOTP_SECRET':SECRET})
-    assert primary.session_ttl == timedelta(hours=24)
+    assert primary.session_ttl == timedelta(0)
     directory = AdminDirectory(primary)
     for username in ['admin-test','manager-test','normal-test']:
-        assert directory.build_account(username, previous.password_hash, SECRET).session_ttl == timedelta(hours=24)
+        assert directory.build_account(username, previous.password_hash, SECRET).session_ttl == timedelta(0)
+
+
+def test_default_session_has_no_deadline_and_ignores_retired_environment_setting(auth_context):
+    previous, db, moment = auth_context
+    auth = AdminAuth.from_environment({'ADMIN_USERNAME':previous.username,
+        'ADMIN_PASSWORD_HASH':previous.password_hash,'ADMIN_TOTP_SECRET':SECRET,
+        'ADMIN_SESSION_TTL_SECONDS':'86400'})
+    auth.clock=lambda:moment[0]
+    challenge=auth.begin_login(db, auth.username, 'correct horse battery staple')
+    issued=auth.complete_login(db, challenge.challenge_token, auth.totp.at(moment[0]))
+    assert issued.expires_at is None
+    moment[0]+=timedelta(days=400)
+    assert auth.verify_session(db,issued.access_token)
+    assert auth.logout(db,issued.access_token)
+    assert not auth.verify_session(db,issued.access_token)
 
 
 def test_non_ascii_username_is_rejected_as_credentials_not_server_error(auth_context):

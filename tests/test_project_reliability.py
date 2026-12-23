@@ -94,6 +94,8 @@ def test_completed_zip_replaces_previous_release_atomically(package_root):
  with zipfile.ZipFile(archive) as z:
   assert z.testzip() is None
   assert b'https://api.example' in z.read('core.js')
+  csp=json.loads(z.read('manifest.json'))['content_security_policy']['extension_pages']
+  assert 'connect-src https://api.example wss://api.example;' in csp
  assert not list(package_root.glob('.extsecure-package-*.tmp'))
 
 

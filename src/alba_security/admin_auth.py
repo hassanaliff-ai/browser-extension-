@@ -74,7 +74,7 @@ class IssuedChallenge:
 @dataclass(frozen=True)
 class IssuedSession:
     access_token: str
-    expires_at: datetime
+    expires_at: datetime | None
 
 
 def _utc(value: datetime) -> datetime:
@@ -112,7 +112,7 @@ class AdminAuth:
         totp_secret: str,
         *,
         challenge_ttl_seconds: int = 300,
-        session_ttl_seconds: int = 86_400,
+        session_ttl_seconds: int = 0,
         max_failed_attempts: int = 5,
         lockout_seconds: int = 900,
         clock: Callable[[], datetime] = utc_now,
@@ -120,8 +120,8 @@ class AdminAuth:
         if not username or not password_hash.startswith("$argon2id$") or not totp_secret:
             raise RuntimeError("Administrator username, Argon2id hash, and TOTP secret are required")
         if not all(value > 0 for value in (
-            challenge_ttl_seconds, session_ttl_seconds, max_failed_attempts, lockout_seconds
-        )):
+            challenge_ttl_seconds, max_failed_attempts, lockout_seconds
+        )) or session_ttl_seconds < 0:
             raise RuntimeError("Administrator authentication timeouts and limits must be positive")
         try:
             decoded = base64.b32decode(totp_secret.upper(), casefold=True)
@@ -149,7 +149,9 @@ class AdminAuth:
             password_hash=env.get("ADMIN_PASSWORD_HASH", ""),
             totp_secret=env.get("ADMIN_TOTP_SECRET", ""),
             challenge_ttl_seconds=_positive_env_int(env, "ADMIN_CHALLENGE_TTL_SECONDS", 300),
-            session_ttl_seconds=_positive_env_int(env, "ADMIN_SESSION_TTL_SECONDS", 86_400),
+            # Account expiry, explicit sign-out and revocation control access.
+            # Ignore the retired deployment session timeout setting.
+            session_ttl_seconds=0,
             max_failed_attempts=_positive_env_int(env, "ADMIN_MAX_FAILED_ATTEMPTS", 5),
             lockout_seconds=_positive_env_int(env, "ADMIN_LOCKOUT_SECONDS", 900),
         )
@@ -261,17 +263,20 @@ class AdminAuth:
         state.failed_attempts = 0
         state.locked_until = None
         token = secrets.token_urlsafe(32)
-        expires_at = now + self.session_ttl
-        db.add(AdminSession(token_hash=_digest(token), expires_at=expires_at, username=self.username))
+        expires_at = now + self.session_ttl if self.session_ttl else None
+        # Keep compatibility with existing NOT NULL databases without a migration.
+        stored_expiry = expires_at or datetime(9999, 12, 31, tzinfo=timezone.utc)
+        db.add(AdminSession(token_hash=_digest(token), expires_at=stored_expiry, username=self.username))
         db.commit()
         return IssuedSession(access_token=token, expires_at=expires_at)
 
     def verify_session(self, db: Session, bearer_token: str) -> bool:
-        """Return whether an unexpired, unrevoked second-factor session exists."""
+        """Verify revocation and identity; only explicit test/legacy TTLs expire."""
         if not bearer_token:
             return False
         session = db.get(AdminSession, _digest(bearer_token))
-        return bool(session and session.revoked_at is None and _utc(self.clock()) < _utc(session.expires_at)
+        return bool(session and session.revoked_at is None
+                    and (not self.session_ttl or _utc(self.clock()) < _utc(session.expires_at))
                     and (session.username == self.username or (self.allow_legacy and session.username is None)))
 
     def logout(self, db: Session, bearer_token: str) -> bool:

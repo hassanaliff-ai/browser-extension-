@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {threatRule,threatHost,containThreat,reconcileThreatHost,restoreThreatRules} from '../threat-containment.js';
+import {threatRule,threatHost,containThreat,reconcileThreatHost,restoreThreatRules,applyReviewedBlock} from '../threat-containment.js';
 import {safeApiPath} from '../core.js';
 import {scanEvidenceExport} from '../evidence-export.js';
 let local={},rules=[],updates=[],grants=0;
@@ -17,6 +17,11 @@ test('Medium and Unknown results do not produce false high-risk blocks',async()=
 test('A lower latest score cannot implicitly release an active threat block',async()=>{reset();const r=result();r.severity='Low';await containThreat(r,'https://danger.example/',clear);assert.equal(rules.length,2);});
 test('File hash containment stores no file bytes and does not claim OS quarantine',async()=>{reset();const outcome=await containThreat(result('Critical','download'),undefined,clear);assert.equal(outcome.scope,'file_hash');assert.equal(rules.length,0);assert.equal(local.threatContainment[0].host,null);});
 test('Worker restart restores persistent threat rules',async()=>{reset();await containThreat(result(),'https://danger.example/',clear);rules=[];await restoreThreatRules();assert.equal(rules.length,2);});
+test('Reviewed release immediately removes local rules and reactivation restores them',async()=>{
+ reset();const block=result().containment;await containThreat(result(),'https://danger.example/',clear);
+ await applyReviewedBlock({...block,active:false});assert.equal(rules.length,0);
+ await applyReviewedBlock({...block,active:true});assert.equal(rules.length,2);
+});
 test('Only a backend-confirmed release removes a local hostname block',async()=>{reset();await containThreat(result(),'https://danger.example/',clear);await reconcileThreatHost('https://danger.example/',true);assert.equal(rules.length,2);await reconcileThreatHost('https://danger.example/',false);assert.equal(rules.length,0);});
 test('Block routes are narrow and evidence export excludes secrets and local hosts',()=>{assert.ok(safeApiPath('/api/threat-blocks'));assert.ok(safeApiPath('/api/threat-blocks/host:'+'a'.repeat(64)+'/release','POST'));assert.equal(safeApiPath('/api/threat-blocks/../../release','POST'),false);const exported=scanEvidenceExport({id:'scan',token:'PRIVATE',target:'https://private/a',containment:{host:'private',active:true},findings:[{title:'Threat',detail:'private data',points:80}]});assert.equal(JSON.stringify(exported).includes('PRIVATE'),false);assert.equal(JSON.stringify(exported).includes('private'),false);});
 
